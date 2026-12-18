@@ -7,6 +7,7 @@
     
     <!-- Configurações para PWA -->
     <meta name="theme-color" content="#030712">
+    <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="Hub Ferramentas">
@@ -1021,11 +1022,66 @@
         })();
 
         // ================= PWA INSTALÁVEL =================
+        let deferredPrompt = null;
+
+        function jaEstaInstalado() {
+            return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+        }
+
+        function atualizarEstadoBotaoInstalacao() {
+            const esconder = jaEstaInstalado();
+            document.getElementById("installBtnLogin")?.classList.toggle("hidden", esconder);
+            document.getElementById("installBtnHeader")?.classList.toggle("hidden", esconder);
+        }
+
+        window.addEventListener("beforeinstallprompt", (e) => {
+            e.preventDefault();
+            deferredPrompt = e;
+            atualizarEstadoBotaoInstalacao();
+        });
+
+        window.addEventListener("appinstalled", () => {
+            deferredPrompt = null;
+            atualizarEstadoBotaoInstalacao();
+        });
+
+        async function triggerInstallApp() {
+            if (jaEstaInstalado()) {
+                atualizarEstadoBotaoInstalacao();
+                return;
+            }
+
+            if (deferredPrompt) {
+                const promptEvent = deferredPrompt;
+                deferredPrompt = null;
+                promptEvent.prompt();
+                const escolha = await promptEvent.userChoice;
+                if (escolha && escolha.outcome === "accepted") {
+                    atualizarEstadoBotaoInstalacao();
+                }
+                return;
+            }
+
+            const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+            if (isIOS) {
+                showModernAlert(
+                    "Instalar no iPhone",
+                    "Toque no ícone de Compartilhar (quadrado com seta para cima) na barra do Safari e depois em 'Adicionar à Tela de Início'."
+                );
+            } else {
+                showModernAlert(
+                    "Instalar como App",
+                    "O Chrome ainda não liberou o prompt automático. Abra o link em HTTPS direto no Chrome, apague atalhos antigos desse endereço e toque em ⋮ > 'Instalar aplicativo'."
+                );
+            }
+        }
+
         function gerarIconePNG(size) {
             const canvas = document.createElement('canvas');
             canvas.width = size;
             canvas.height = size;
             const ctx = canvas.getContext('2d');
+            if (!ctx) return '';
 
             ctx.fillStyle = '#0f172a';
             ctx.beginPath();
@@ -1055,100 +1111,64 @@
             const icon192 = gerarIconePNG(192);
             const icon512 = gerarIconePNG(512);
 
-            const appleIcon = document.createElement('link');
-            appleIcon.rel = 'apple-touch-icon';
-            appleIcon.href = icon192;
-            document.head.appendChild(appleIcon);
+            if (icon192) {
+                const appleIcon = document.createElement('link');
+                appleIcon.rel = 'apple-touch-icon';
+                appleIcon.href = icon192;
+                document.head.appendChild(appleIcon);
+            }
 
-            const baseUrl = window.location.href.split('#')[0].split('?')[0];
+            const urlLimpa = window.location.href.split('#')[0].split('?')[0];
+            const scopeUrl = urlLimpa.substring(0, urlLimpa.lastIndexOf('/') + 1);
+            const icons = [];
+            if (icon192) {
+                icons.push({ src: icon192, sizes: '192x192', type: 'image/png', purpose: 'any' });
+                icons.push({ src: icon192, sizes: '192x192', type: 'image/png', purpose: 'maskable' });
+            }
+            if (icon512) {
+                icons.push({ src: icon512, sizes: '512x512', type: 'image/png', purpose: 'any' });
+            }
 
-            const manifest = {
-                id: baseUrl,
+            const manifestObj = {
                 name: 'Hub de Ferramentas',
                 short_name: 'Hub',
                 description: 'Central de entregas, remédios, agenda e compras.',
-                start_url: baseUrl,
+                start_url: urlLimpa,
+                scope: scopeUrl,
                 display: 'standalone',
                 orientation: 'portrait',
                 background_color: '#030712',
                 theme_color: '#030712',
-                icons: [
-                    { src: icon192, sizes: '192x192', type: 'image/png', purpose: 'any' },
-                    { src: icon512, sizes: '512x512', type: 'image/png', purpose: 'any' }
-                ]
+                icons
             };
 
-            const manifestJson = JSON.stringify(manifest);
-            const manifestBase64 = btoa(unescape(encodeURIComponent(manifestJson)));
-            const link = document.createElement('link');
-            link.rel = 'manifest';
-            link.href = 'data:application/manifest+json;base64,' + manifestBase64;
-            document.head.appendChild(link);
+            const manifestBlob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
+            const manifestUrl = URL.createObjectURL(manifestBlob);
+            const manifestLink = document.createElement('link');
+            manifestLink.rel = 'manifest';
+            manifestLink.href = manifestUrl;
+            document.head.appendChild(manifestLink);
 
             if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.hostname === 'localhost')) {
-                navigator.serviceWorker.getRegistrations().then((registrations) => {
-                    registrations.forEach((reg) => {
-                        if (reg.active && reg.active.scriptURL && reg.active.scriptURL.startsWith('blob:')) {
-                            reg.unregister().catch(() => {});
-                        }
+                const swCode = `
+                    self.addEventListener('install', (event) => {
+                        self.skipWaiting();
                     });
-                }).catch(() => {});
-
-                const swUrl = new URL('./sw.js', baseUrl).href;
-                fetch(swUrl, { method: 'HEAD' }).then((resp) => {
-                    if (resp.ok) {
-                        navigator.serviceWorker.register(swUrl).catch(() => {});
-                    }
-                }).catch(() => {});
+                    self.addEventListener('activate', (event) => {
+                        event.waitUntil(self.clients.claim());
+                    });
+                    self.addEventListener('fetch', (event) => {
+                        if (event.request.method !== 'GET') return;
+                        event.respondWith(fetch(event.request).catch(() => caches.match(event.request)));
+                    });
+                `;
+                const swBlob = new Blob([swCode], { type: 'application/javascript' });
+                const swUrl = URL.createObjectURL(swBlob);
+                navigator.serviceWorker.register(swUrl, { scope: scopeUrl }).catch(() => {});
             }
+
+            atualizarEstadoBotaoInstalacao();
         })();
-
-        const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
-        let deferredPrompt = null;
-
-        if (!isStandalone) {
-            document.getElementById("installBtnLogin")?.classList.remove("hidden");
-            document.getElementById("installBtnHeader")?.classList.remove("hidden");
-        }
-
-        window.addEventListener("beforeinstallprompt", (e) => {
-            e.preventDefault();
-            deferredPrompt = e;
-            document.getElementById("installBtnLogin")?.classList.remove("hidden");
-            document.getElementById("installBtnHeader")?.classList.remove("hidden");
-        });
-
-        window.addEventListener("appinstalled", () => {
-            deferredPrompt = null;
-            document.getElementById("installBtnLogin")?.classList.add("hidden");
-            document.getElementById("installBtnHeader")?.classList.add("hidden");
-        });
-
-        async function triggerInstallApp() {
-            if (deferredPrompt) {
-                deferredPrompt.prompt();
-                const { outcome } = await deferredPrompt.userChoice;
-                if (outcome === "accepted") {
-                    deferredPrompt = null;
-                    document.getElementById("installBtnLogin")?.classList.add("hidden");
-                    document.getElementById("installBtnHeader")?.classList.add("hidden");
-                }
-                return;
-            }
-
-            const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
-            if (isIOS) {
-                showModernAlert(
-                    "Instalar no iPhone",
-                    "Toque no ícone de Compartilhar (quadrado com seta para cima) na barra do Safari e depois em 'Adicionar à Tela de Início'."
-                );
-            } else {
-                showModernAlert(
-                    "Instalar como App",
-                    "Toque nos 3 pontinhos (⋮) do Chrome no canto superior direito e selecione 'Instalar aplicativo' ou 'Adicionar à tela inicial'."
-                );
-            }
-        }
 
         // ================= FIREBASE & DADOS INICIAIS =================
         const firebaseConfig = {
