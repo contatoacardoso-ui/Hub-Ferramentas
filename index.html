@@ -964,31 +964,98 @@
     </div>
 
     <script>
-        // ================= PWA (MANIFESTO DINÂMICO) =================
+        // ================= PWA INSTALÁVEL (PNG + SW + PROMPT NATIVO) =================
+        function gerarIconePNG(size) {
+            const canvas = document.createElement('canvas');
+            canvas.width = size;
+            canvas.height = size;
+            const ctx = canvas.getContext('2d');
+
+            // Fundo escuro arredondado
+            ctx.fillStyle = '#0f172a';
+            ctx.beginPath();
+            ctx.roundRect(0, 0, size, size, size * 0.22);
+            ctx.fill();
+
+            // Gradiente interno
+            const grad = ctx.createLinearGradient(0, 0, size, size);
+            grad.addColorStop(0, '#6366f1');
+            grad.addColorStop(1, '#06b6d4');
+            ctx.fillStyle = grad;
+
+            // 3 barras estilizadas (ícone do Hub)
+            const pad = size * 0.26;
+            const barH = size * 0.11;
+            const gap = size * 0.07;
+            const fullW = size - pad * 2;
+
+            ctx.beginPath();
+            ctx.roundRect(pad, pad, fullW, barH, barH * 0.35);
+            ctx.roundRect(pad, pad + barH + gap, fullW, barH, barH * 0.35);
+            ctx.roundRect(pad, pad + (barH + gap) * 2, fullW * 0.68, barH, barH * 0.35);
+            ctx.fill();
+
+            return canvas.toDataURL('image/png');
+        }
+
         (function setupPWA() {
-            const iconSvg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'><rect width='512' height='512' rx='112' fill='%230f172a'/><path d='M160 160h192v48H160zm0 72h192v48H160zm0 72h128v48H160z' fill='%236366f1'/></svg>`;
-            const iconUrl = "data:image/svg+xml," + iconSvg;
+            const icon192 = gerarIconePNG(192);
+            const icon512 = gerarIconePNG(512);
+
+            const appleIcon = document.createElement('link');
+            appleIcon.rel = 'apple-touch-icon';
+            appleIcon.href = icon192;
+            document.head.appendChild(appleIcon);
+
+            const currentUrl = window.location.href.split('#')[0].split('?')[0];
+            const scopeUrl = currentUrl.substring(0, currentUrl.lastIndexOf('/') + 1);
+
             const manifest = {
+                id: currentUrl,
                 name: "Hub de Ferramentas",
                 short_name: "Hub",
-                start_url: "https://contatoacardoso-ui.github.io/Hub-Ferramentas/",
-                scope: "https://contatoacardoso-ui.github.io/Hub-Ferramentas/",
+                description: "Central de entregas, remédios, agenda e compras.",
+                start_url: currentUrl,
+                scope: scopeUrl,
                 display: "standalone",
+                orientation: "portrait",
                 background_color: "#030712",
                 theme_color: "#030712",
                 icons: [
-                    { src: iconUrl, sizes: "192x192", type: "image/svg+xml", purpose: "any maskable" },
-                    { src: iconUrl, sizes: "512x512", type: "image/svg+xml", purpose: "any maskable" }
+                    { src: icon192, sizes: "192x192", type: "image/png", purpose: "any" },
+                    { src: icon512, sizes: "512x512", type: "image/png", purpose: "any maskable" }
                 ]
             };
-            const blob = new Blob([JSON.stringify(manifest)], { type: "application/manifest+json" });
-            const link = document.createElement("link");
-            link.rel = "manifest";
-            link.href = URL.createObjectURL(blob);
+
+            const manifestJson = JSON.stringify(manifest);
+            const manifestBase64 = btoa(unescape(encodeURIComponent(manifestJson)));
+            const link = document.createElement('link');
+            link.rel = 'manifest';
+            link.href = 'data:application/manifest+json;base64,' + manifestBase64;
             document.head.appendChild(link);
+
+            if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+                const swCode = `
+                    self.addEventListener('install', (e) => self.skipWaiting());
+                    self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+                    self.addEventListener('fetch', (e) => {
+                        e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
+                    });
+                `;
+                const swBlob = new Blob([swCode], { type: 'application/javascript' });
+                const swUrl = URL.createObjectURL(swBlob);
+                navigator.serviceWorker.register(swUrl).catch(() => {});
+            }
         })();
 
+        const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
         let deferredPrompt = null;
+
+        if (!isStandalone) {
+            document.getElementById("installBtnLogin")?.classList.remove("hidden");
+            document.getElementById("installBtnHeader")?.classList.remove("hidden");
+        }
+
         window.addEventListener("beforeinstallprompt", (e) => {
             e.preventDefault();
             deferredPrompt = e;
@@ -996,17 +1063,35 @@
             document.getElementById("installBtnHeader")?.classList.remove("hidden");
         });
 
+        window.addEventListener("appinstalled", () => {
+            deferredPrompt = null;
+            document.getElementById("installBtnLogin")?.classList.add("hidden");
+            document.getElementById("installBtnHeader")?.classList.add("hidden");
+        });
+
         async function triggerInstallApp() {
-            if (!deferredPrompt) {
-                showModernAlert("Instalar App", "No menu do navegador, toque em 'Instalar aplicativo' ou 'Adicionar à tela inicial'.");
+            if (deferredPrompt) {
+                deferredPrompt.prompt();
+                const { outcome } = await deferredPrompt.userChoice;
+                if (outcome === "accepted") {
+                    deferredPrompt = null;
+                    document.getElementById("installBtnLogin")?.classList.add("hidden");
+                    document.getElementById("installBtnHeader")?.classList.add("hidden");
+                }
                 return;
             }
-            deferredPrompt.prompt();
-            const { outcome } = await deferredPrompt.userChoice;
-            if (outcome === "accepted") {
-                deferredPrompt = null;
-                document.getElementById("installBtnLogin")?.classList.add("hidden");
-                document.getElementById("installBtnHeader")?.classList.add("hidden");
+
+            const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+            if (isIOS) {
+                showModernAlert(
+                    "Instalar no iPhone",
+                    "Toque no ícone de Compartilhar (quadrado com seta para cima) na barra do Safari e depois em 'Adicionar à Tela de Início'."
+                );
+            } else {
+                showModernAlert(
+                    "Instalar como App",
+                    "Toque nos 3 pontinhos (⋮) do Chrome no canto superior direito e selecione 'Instalar aplicativo' ou 'Adicionar à tela inicial'."
+                );
             }
         }
 
