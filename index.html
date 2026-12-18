@@ -1,1 +1,1082 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Hub Ferramentas" />
+  <title>Hub de Ferramentas</title>
 
+  <!-- Firebase SDKs (compat para rodar em arquivo único sem bundler) -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --surface-alt: #f8fafc;
+      --primary: #0f172a;
+      --primary-hover: #1e293b;
+      --accent: #2563eb;
+      --accent-soft: #eff6ff;
+      --text: #0f172a;
+      --text-muted: #64748b;
+      --border: #e2e8f0;
+      --danger: #dc2626;
+      --danger-soft: #fef2f2;
+      --success: #16a34a;
+      --radius: 14px;
+      --shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
+      --header-h: 60px;
+      --footer-h: 66px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ============ LOGIN SCREEN ============ */
+    #loginScreen {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: linear-gradient(145deg, #0f172a 0%, #1e293b 100%);
+    }
+
+    .login-card {
+      width: 100%;
+      max-width: 390px;
+      background: var(--surface);
+      border-radius: 20px;
+      padding: 28px 24px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+    }
+
+    .login-brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 22px;
+    }
+
+    .brand-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      background: var(--primary);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      font-size: 20px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .login-brand h1 {
+      font-size: 1.25rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .login-brand p {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+    }
+
+    .field {
+      margin-bottom: 14px;
+    }
+
+    .field label {
+      display: block;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+
+    .input, .select, .textarea {
+      width: 100%;
+      padding: 11px 13px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-size: 0.96rem;
+      color: var(--text);
+      background: var(--surface-alt);
+      outline: none;
+      transition: border-color 0.15s, background 0.15s;
+    }
+
+    .input:focus, .select:focus, .textarea:focus {
+      border-color: var(--accent);
+      background: #fff;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      border: none;
+      border-radius: 10px;
+      padding: 11px 16px;
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.08s, background 0.15s, opacity 0.15s;
+    }
+
+    .btn:active { transform: scale(0.98); }
+
+    .btn-primary {
+      background: var(--primary);
+      color: #fff;
+      width: 100%;
+    }
+    .btn-primary:hover { background: var(--primary-hover); }
+
+    .btn-accent {
+      background: var(--accent);
+      color: #fff;
+    }
+    .btn-accent:hover { opacity: 0.92; }
+
+    .btn-ghost {
+      background: var(--surface-alt);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .btn-ghost:hover { background: #e2e8f0; }
+
+    .btn-danger {
+      background: var(--danger-soft);
+      color: var(--danger);
+    }
+    .btn-danger:hover { background: #fee2e2; }
+
+    .login-error {
+      color: var(--danger);
+      font-size: 0.84rem;
+      margin-top: 10px;
+      min-height: 18px;
+      text-align: center;
+    }
+
+    .login-install-wrap {
+      margin-top: 16px;
+      text-align: center;
+    }
+
+    /* ============ APP SHELL ============ */
+    #appScreen {
+      display: none;
+      min-height: 100vh;
+    }
+
+    .app-header {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      height: var(--header-h);
+      background: var(--primary);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 14px;
+      z-index: 40;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.12);
+    }
+
+    .header-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .header-title {
+      font-size: 1rem;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .header-sub {
+      font-size: 0.72rem;
+      color: #cbd5e1;
+      display: block;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .icon-btn {
+      background: rgba(255,255,255,0.1);
+      color: #fff;
+      border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 9px;
+      height: 36px;
+      padding: 0 10px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+    }
+    .icon-btn:hover { background: rgba(255,255,255,0.18); }
+
+    .btn-install-header {
+      background: var(--accent);
+      border-color: var(--accent);
+    }
+
+    .app-main {
+      padding: calc(var(--header-h) + 16px) 14px calc(var(--footer-h) + 20px);
+      max-width: 820px;
+      margin: 0 auto;
+    }
+
+    /* ============ CARDS & CONTENT ============ */
+    .tab-pane { display: none; }
+    .tab-pane.active { display: block; }
+
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+
+    .section-head h2 {
+      font-size: 1.15rem;
+      font-weight: 700;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      box-shadow: var(--shadow);
+      margin-bottom: 12px;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+      gap: 12px;
+    }
+
+    .tool-tile {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      text-decoration: none;
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      box-shadow: var(--shadow);
+      transition: border-color 0.15s, transform 0.1s;
+    }
+    .tool-tile:hover { border-color: var(--accent); transform: translateY(-1px); }
+    .tool-tile .emoji { font-size: 1.5rem; }
+    .tool-tile strong { font-size: 0.94rem; }
+    .tool-tile span { font-size: 0.78rem; color: var(--text-muted); }
+
+    .empty-state {
+      text-align: center;
+      color: var(--text-muted);
+      padding: 36px 16px;
+      background: var(--surface);
+      border: 1px dashed var(--border);
+      border-radius: var(--radius);
+      font-size: 0.92rem;
+    }
+
+    .list-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .list-row:last-child { border-bottom: none; padding-bottom: 0; }
+    .list-row:first-child { padding-top: 0; }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 600;
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    .badge-master {
+      background: #fef3c7;
+      color: #b45309;
+    }
+
+    /* ============ FOOTER NAV ============ */
+    .app-footer {
+      position: fixed;
+      bottom: 0; left: 0; right: 0;
+      height: var(--footer-h);
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-around;
+      z-index: 40;
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+
+    .nav-btn {
+      flex: 1;
+      height: 100%;
+      background: transparent;
+      border: none;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      color: var(--text-muted);
+      font-size: 0.72rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: color 0.15s;
+    }
+    .nav-btn .ico { font-size: 1.2rem; line-height: 1; }
+    .nav-btn.active { color: var(--accent); }
+
+    /* ============ MODAL ============ */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.55);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 80;
+    }
+    .modal-backdrop.open { display: flex; }
+
+    .modal {
+      width: 100%;
+      max-width: 460px;
+      max-height: 88vh;
+      overflow-y: auto;
+      background: var(--surface);
+      border-radius: 18px;
+      padding: 20px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.25);
+    }
+
+    .modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+    }
+    .modal-head h3 { font-size: 1.08rem; font-weight: 700; }
+
+    .switch-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 9px 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin-bottom: 8px;
+      background: var(--surface-alt);
+    }
+
+    .switch {
+      position: relative;
+      width: 42px;
+      height: 24px;
+      display: inline-block;
+    }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider {
+      position: absolute;
+      inset: 0;
+      background: #cbd5e1;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+    .slider:before {
+      content: "";
+      position: absolute;
+      width: 18px; height: 18px;
+      left: 3px; bottom: 3px;
+      background: #fff;
+      border-radius: 50%;
+      transition: 0.2s;
+    }
+    .switch input:checked + .slider { background: var(--accent); }
+    .switch input:checked + .slider:before { transform: translateX(18px); }
+
+    .toast {
+      position: fixed;
+      bottom: calc(var(--footer-h) + 14px);
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      background: #0f172a;
+      color: #fff;
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.22s;
+      z-index: 120;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+
+  <!-- ================= TELA DE LOGIN ================= -->
+  <section id="loginScreen">
+    <div class="login-card">
+      <div class="login-brand">
+        <div class="brand-icon">H</div>
+        <div>
+          <h1>Hub de Ferramentas</h1>
+          <p>Acesse com seu perfil e senha</p>
+        </div>
+      </div>
+
+      <form id="loginForm">
+        <div class="field">
+          <label for="loginProfile">Perfil</label>
+          <select id="loginProfile" class="select" required>
+            <option value="">Carregando perfis...</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="loginPassword">Senha</label>
+          <input id="loginPassword" type="password" inputmode="numeric" class="input" placeholder="Digite sua senha" required />
+        </div>
+        <button type="submit" class="btn btn-primary">Entrar</button>
+        <div id="loginError" class="login-error"></div>
+      </form>
+
+      <div class="login-install-wrap">
+        <button id="installBtnLogin" type="button" class="btn btn-ghost hidden" style="width:100%;">
+          📲 Instalar como App
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= APP PRINCIPAL ================= -->
+  <section id="appScreen">
+    <header class="app-header">
+      <div class="header-left">
+        <div class="brand-icon" style="width:34px;height:34px;font-size:15px;border-radius:9px;">H</div>
+        <div>
+          <span class="header-title">Hub Ferramentas</span>
+          <span class="header-sub" id="currentUserLabel">-</span>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="installBtnHeader" class="icon-btn btn-install-header hidden" title="Instalar App">
+          📲 <span>Instalar</span>
+        </button>
+        <button id="btnMasterPanel" class="icon-btn hidden" title="Gerenciar Perfis e Abas">
+          ⚙️
+        </button>
+        <button id="btnLogout" class="icon-btn" title="Sair">
+          Sair
+        </button>
+      </div>
+    </header>
+
+    <main class="app-main">
+      <!-- ABA: FERRAMENTAS -->
+      <div id="tab-ferramentas" class="tab-pane">
+        <div class="section-head">
+          <h2>Ferramentas</h2>
+          <button class="btn btn-accent" style="padding:7px 12px;font-size:0.82rem;" onclick="openModal('modalAddLink')">+ Atalho</button>
+        </div>
+        <div id="linksGrid" class="grid-2"></div>
+      </div>
+
+      <!-- ABA: AGENDA -->
+      <div id="tab-agenda" class="tab-pane">
+        <div class="section-head">
+          <h2>Agenda</h2>
+          <button class="btn btn-accent" style="padding:7px 12px;font-size:0.82rem;" onclick="openModal('modalAddAgenda')">+ Evento</button>
+        </div>
+        <div id="agendaList" class="card"></div>
+      </div>
+
+      <!-- ABA: NOTAS -->
+      <div id="tab-notas" class="tab-pane">
+        <div class="section-head">
+          <h2>Notas Rápidas</h2>
+          <button class="btn btn-accent" style="padding:7px 12px;font-size:0.82rem;" onclick="openModal('modalAddNota')">+ Nota</button>
+        </div>
+        <div id="notasList"></div>
+      </div>
+
+      <!-- ABA: LINKS -->
+      <div id="tab-links" class="tab-pane">
+        <div class="section-head">
+          <h2>Links Salvos</h2>
+        </div>
+        <div class="card">
+          <p style="font-size:0.9rem;color:var(--text-muted);line-height:1.5;">
+            Área pronta para você centralizar seus links úteis. Você pode ocultar ou liberar esta aba para cada perfil no ícone de engrenagem <strong>⚙️</strong> (Master).
+          </p>
+        </div>
+      </div>
+
+      <div id="noTabsState" class="empty-state hidden">
+        Nenhuma aba está liberada para o seu perfil no momento.<br/>Fale com o administrador Master.
+      </div>
+    </main>
+
+    <footer class="app-footer" id="footerNav"></footer>
+  </section>
+
+  <!-- ================= MODAL MASTER (PERFIS & ABAS) ================= -->
+  <div id="modalMaster" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>Gerenciar Perfis (Master)</h3>
+        <button class="btn btn-ghost" style="padding:6px 10px;" onclick="closeModal('modalMaster')">✕</button>
+      </div>
+
+      <div id="masterProfilesList" style="margin-bottom:18px;"></div>
+
+      <button class="btn btn-accent" style="width:100%;" onclick="openProfileEditor(null)">
+        + Novo Perfil
+      </button>
+    </div>
+  </div>
+
+  <!-- ================= MODAL EDITAR/CRIAR PERFIL ================= -->
+  <div id="modalProfileEditor" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-head">
+        <h3 id="profileEditorTitle">Novo Perfil</h3>
+        <button class="btn btn-ghost" style="padding:6px 10px;" onclick="closeModal('modalProfileEditor')">✕</button>
+      </div>
+
+      <form id="profileForm">
+        <input type="hidden" id="editProfileId" />
+        <div class="field">
+          <label for="editProfileName">Nome do Perfil</label>
+          <input id="editProfileName" class="input" placeholder="Ex.: Esposa" required />
+        </div>
+        <div class="field">
+          <label for="editProfilePass">Senha</label>
+          <input id="editProfilePass" type="text" class="input" placeholder="Defina uma senha" required />
+        </div>
+
+        <div class="field">
+          <label>Abas liberadas para este perfil</label>
+          <div id="profileTabsSwitches"></div>
+        </div>
+
+        <div style="display:flex;gap:8px;margin-top:16px;">
+          <button type="button" class="btn btn-ghost" style="flex:1;" onclick="closeModal('modalProfileEditor')">Cancelar</button>
+          <button type="submit" class="btn btn-accent" style="flex:1;">Salvar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ================= MODAL NOVO ATALHO ================= -->
+  <div id="modalAddLink" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>Novo Atalho</h3>
+        <button class="btn btn-ghost" style="padding:6px 10px;" onclick="closeModal('modalAddLink')">✕</button>
+      </div>
+      <form id="linkForm">
+        <div class="field">
+          <label>Emoji</label>
+          <input id="linkEmoji" class="input" value="🔧" maxlength="4" />
+        </div>
+        <div class="field">
+          <label>Título</label>
+          <input id="linkTitle" class="input" placeholder="Ex.: Planilha" required />
+        </div>
+        <div class="field">
+          <label>Descrição curta</label>
+          <input id="linkDesc" class="input" placeholder="Ex.: Controle mensal" />
+        </div>
+        <div class="field">
+          <label>URL</label>
+          <input id="linkUrl" class="input" type="url" placeholder="https://..." required />
+        </div>
+        <button type="submit" class="btn btn-accent" style="width:100%;">Adicionar Atalho</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ================= MODAL NOVO EVENTO (AGENDA) ================= -->
+  <div id="modalAddAgenda" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>Novo Evento</h3>
+        <button class="btn btn-ghost" style="padding:6px 10px;" onclick="closeModal('modalAddAgenda')">✕</button>
+      </div>
+      <form id="agendaForm">
+        <div class="field">
+          <label>Compromisso</label>
+          <input id="agendaTitle" class="input" placeholder="Ex.: Consulta, Reunião..." required />
+        </div>
+        <div class="field">
+          <label>Data</label>
+          <input id="agendaDate" class="input" type="date" required />
+        </div>
+        <div class="field">
+          <label>Horário</label>
+          <input id="agendaTime" class="input" type="time" />
+        </div>
+        <button type="submit" class="btn btn-accent" style="width:100%;">Salvar na Agenda</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ================= MODAL NOVA NOTA ================= -->
+  <div id="modalAddNota" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>Nova Nota</h3>
+        <button class="btn btn-ghost" style="padding:6px 10px;" onclick="closeModal('modalAddNota')">✕</button>
+      </div>
+      <form id="notaForm">
+        <div class="field">
+          <label>Título</label>
+          <input id="notaTitle" class="input" placeholder="Assunto" required />
+        </div>
+        <div class="field">
+          <label>Conteúdo</label>
+          <textarea id="notaBody" class="textarea" rows="4" placeholder="Escreva aqui..." required></textarea>
+        </div>
+        <button type="submit" class="btn btn-accent" style="width:100%;">Salvar Nota</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    // ================= PWA MANIFEST DINÂMICO (ARQUIVO ÚNICO) =================
+    (function setupPWA() {
+      const iconSvg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'><rect width='512' height='512' rx='112' fill='%230f172a'/><text x='50%' y='56%' dominant-baseline='middle' text-anchor='middle' fill='%23ffffff' font-family='sans-serif' font-size='280' font-weight='700'>H</text></svg>`;
+      const iconDataUrl = "data:image/svg+xml," + iconSvg;
+
+      const manifest = {
+        name: "Hub de Ferramentas",
+        short_name: "Hub",
+        start_url: "https://contatoacardoso-ui.github.io/Hub-Ferramentas/",
+        scope: "https://contatoacardoso-ui.github.io/Hub-Ferramentas/",
+        display: "standalone",
+        background_color: "#0f172a",
+        theme_color: "#0f172a",
+        icons: [
+          { src: iconDataUrl, sizes: "192x192", type: "image/svg+xml", purpose: "any maskable" },
+          { src: iconDataUrl, sizes: "512x512", type: "image/svg+xml", purpose: "any maskable" }
+        ]
+      };
+
+      const blob = new Blob([JSON.stringify(manifest)], { type: "application/manifest+json" });
+      const link = document.createElement("link");
+      link.rel = "manifest";
+      link.href = URL.createObjectURL(blob);
+      document.head.appendChild(link);
+    })();
+
+    let deferredPrompt = null;
+    const installBtnLogin = document.getElementById("installBtnLogin");
+    const installBtnHeader = document.getElementById("installBtnHeader");
+
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      installBtnLogin.classList.remove("hidden");
+      installBtnHeader.classList.remove("hidden");
+    });
+
+    async function triggerInstall() {
+      if (!deferredPrompt) {
+        showToast("Use o menu do navegador > Instalar app");
+        return;
+      }
+      deferredPrompt.prompt();
+      const { outcome } = await deferredPrompt.userChoice;
+      if (outcome === "accepted") {
+        deferredPrompt = null;
+        installBtnLogin.classList.add("hidden");
+        installBtnHeader.classList.add("hidden");
+        showToast("App instalado!");
+      }
+    }
+    installBtnLogin.addEventListener("click", triggerInstall);
+    installBtnHeader.addEventListener("click", triggerInstall);
+
+    window.addEventListener("appinstalled", () => {
+      deferredPrompt = null;
+      installBtnLogin.classList.add("hidden");
+      installBtnHeader.classList.add("hidden");
+    });
+
+    // ================= FIREBASE =================
+    const firebaseConfig = {
+      apiKey: "AIzaSyB_d4kbWHCPX0gTeM9-huieZf5wGsMIzGA",
+      authDomain: "hub-ferramentas-5db98.firebaseapp.com",
+      databaseURL: "https://hub-ferramentas-5db98-default-rtdb.firebaseio.com",
+      projectId: "hub-ferramentas-5db98",
+      storageBucket: "hub-ferramentas-5db98.firebasestorage.app",
+      messagingSenderId: "482834749599",
+      appId: "1:482834749599:web:f89de47307ab2172922aaa",
+      measurementId: "G-41BP4WKXX2"
+    };
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    // ================= DEFINIÇÃO DAS ABAS =================
+    const ALL_TABS = [
+      { id: "ferramentas", label: "Ferramentas", icon: "🧰" },
+      { id: "agenda", label: "Agenda", icon: "📅" },
+      { id: "notas", label: "Notas", icon: "📝" },
+      { id: "links", label: "Links", icon: "🔗" }
+    ];
+
+    let profiles = {};
+    let currentUser = null;
+    let activeTab = null;
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      setTimeout(() => el.classList.remove("show"), 2600);
+    }
+
+    function openModal(id) { document.getElementById(id).classList.add("open"); }
+    function closeModal(id) { document.getElementById(id).classList.remove("open"); }
+
+    // ================= SEED INICIAL DO PERFIL MASTER =================
+    const profilesRef = db.ref("hub_perfis");
+
+    profilesRef.on("value", (snap) => {
+      const val = snap.val();
+      if (!val) {
+        const defaultMaster = {
+          master: {
+            nome: "Alexandre",
+            senha: "1234",
+            isMaster: true,
+            tabs: { ferramentas: true, agenda: true, notas: true, links: true }
+          }
+        };
+        profilesRef.set(defaultMaster);
+        return;
+      }
+      profiles = val;
+      renderLoginSelect();
+
+      // Se o usuário estiver logado, atualiza permissões em tempo real
+      if (currentUser && profiles[currentUser.id]) {
+        currentUser = { id: currentUser.id, ...profiles[currentUser.id] };
+        renderAppNav();
+      }
+      if (document.getElementById("modalMaster").classList.contains("open")) {
+        renderMasterList();
+      }
+    });
+
+    function renderLoginSelect() {
+      const select = document.getElementById("loginProfile");
+      const currentVal = select.value;
+      const entries = Object.entries(profiles);
+      select.innerHTML = `<option value="">Selecione um perfil...</option>` +
+        entries.map(([id, p]) => `<option value="${id}">${p.nome}${p.isMaster ? " (Master)" : ""}</option>`).join("");
+      if (currentVal && profiles[currentVal]) select.value = currentVal;
+    }
+
+    // ================= LOGIN / LOGOUT =================
+    document.getElementById("loginForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const id = document.getElementById("loginProfile").value;
+      const pass = document.getElementById("loginPassword").value.trim();
+      const err = document.getElementById("loginError");
+
+      if (!id || !profiles[id]) {
+        err.textContent = "Selecione um perfil.";
+        return;
+      }
+      if (String(profiles[id].senha) !== pass) {
+        err.textContent = "Senha incorreta.";
+        return;
+      }
+
+      err.textContent = "";
+      currentUser = { id, ...profiles[id] };
+      localStorage.setItem("hub_session_id", id);
+      enterApp();
+    });
+
+    document.getElementById("btnLogout").addEventListener("click", () => {
+      localStorage.removeItem("hub_session_id");
+      currentUser = null;
+      document.getElementById("loginPassword").value = "";
+      document.getElementById("appScreen").style.display = "none";
+      document.getElementById("loginScreen").style.display = "flex";
+    });
+
+    function enterApp() {
+      document.getElementById("loginScreen").style.display = "none";
+      document.getElementById("appScreen").style.display = "block";
+      document.getElementById("currentUserLabel").textContent =
+        currentUser.nome + (currentUser.isMaster ? " • Master" : "");
+      document.getElementById("btnMasterPanel").classList.toggle("hidden", !currentUser.isMaster);
+      renderAppNav();
+    }
+
+    function renderAppNav() {
+      const footer = document.getElementById("footerNav");
+      const allowedTabs = ALL_TABS.filter((t) => currentUser.tabs && currentUser.tabs[t.id]);
+
+      if (allowedTabs.length === 0) {
+        footer.innerHTML = "";
+        document.querySelectorAll(".tab-pane").forEach((el) => el.classList.remove("active"));
+        document.getElementById("noTabsState").classList.remove("hidden");
+        return;
+      }
+
+      document.getElementById("noTabsState").classList.add("hidden");
+      if (!activeTab || !allowedTabs.some((t) => t.id === activeTab)) {
+        activeTab = allowedTabs[0].id;
+      }
+
+      footer.innerHTML = allowedTabs.map((t) => `
+        <button class="nav-btn ${t.id === activeTab ? "active" : ""}" onclick="switchTab('${t.id}')">
+          <span class="ico">${t.icon}</span>
+          <span>${t.label}</span>
+        </button>
+      `).join("");
+
+      document.querySelectorAll(".tab-pane").forEach((el) => el.classList.remove("active"));
+      const pane = document.getElementById(`tab-${activeTab}`);
+      if (pane) pane.classList.add("active");
+    }
+
+    function switchTab(tabId) {
+      activeTab = tabId;
+      renderAppNav();
+    }
+
+    // ================= MASTER: PERFIS E ABAS =================
+    document.getElementById("btnMasterPanel").addEventListener("click", () => {
+      renderMasterList();
+      openModal("modalMaster");
+    });
+
+    function renderMasterList() {
+      const container = document.getElementById("masterProfilesList");
+      const entries = Object.entries(profiles);
+      container.innerHTML = entries.map(([id, p]) => {
+        const activeCount = ALL_TABS.filter((t) => p.tabs && p.tabs[t.id]).length;
+        return `
+          <div class="list-row">
+            <div>
+              <strong>${p.nome}</strong>
+              ${p.isMaster ? `<span class="badge badge-master">Master</span>` : ""}
+              <div style="font-size:0.78rem;color:var(--text-muted);margin-top:2px;">
+                ${activeCount} de ${ALL_TABS.length} abas ativas
+              </div>
+            </div>
+            <div style="display:flex;gap:6px;">
+              <button class="btn btn-ghost" style="padding:6px 10px;font-size:0.8rem;" onclick="openProfileEditor('${id}')">Editar</button>
+              ${!p.isMaster ? `<button class="btn btn-danger" style="padding:6px 10px;font-size:0.8rem;" onclick="deleteProfile('${id}')">Excluir</button>` : ""}
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function openProfileEditor(id) {
+      const isEdit = Boolean(id && profiles[id]);
+      document.getElementById("profileEditorTitle").textContent = isEdit ? `Editar: ${profiles[id].nome}` : "Novo Perfil";
+      document.getElementById("editProfileId").value = isEdit ? id : "";
+      document.getElementById("editProfileName").value = isEdit ? profiles[id].nome : "";
+      document.getElementById("editProfilePass").value = isEdit ? profiles[id].senha : "";
+
+      const tabsWrap = document.getElementById("profileTabsSwitches");
+      tabsWrap.innerHTML = ALL_TABS.map((t) => {
+        const checked = isEdit ? Boolean(profiles[id].tabs && profiles[id].tabs[t.id]) : true;
+        return `
+          <div class="switch-row">
+            <span>${t.icon} <strong>${t.label}</strong></span>
+            <label class="switch">
+              <input type="checkbox" data-tab="${t.id}" ${checked ? "checked" : ""} />
+              <span class="slider"></span>
+            </label>
+          </div>
+        `;
+      }).join("");
+
+      openModal("modalProfileEditor");
+    }
+
+    document.getElementById("profileForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const id = document.getElementById("editProfileId").value || "user_" + Date.now();
+      const nome = document.getElementById("editProfileName").value.trim();
+      const senha = document.getElementById("editProfilePass").value.trim();
+      const isMaster = profiles[id] ? Boolean(profiles[id].isMaster) : false;
+
+      const tabs = {};
+      document.querySelectorAll("#profileTabsSwitches input[type='checkbox']").forEach((cb) => {
+        tabs[cb.dataset.tab] = cb.checked;
+      });
+
+      await db.ref(`hub_perfis/${id}`).set({ nome, senha, isMaster, tabs });
+      closeModal("modalProfileEditor");
+      showToast("Perfil salvo!");
+    });
+
+    async function deleteProfile(id) {
+      await db.ref(`hub_perfis/${id}`).remove();
+      showToast("Perfil removido.");
+    }
+
+    // ================= DADOS: ATALHOS =================
+    db.ref("hub_atalhos").on("value", (snap) => {
+      const data = snap.val() || {};
+      const grid = document.getElementById("linksGrid");
+      const entries = Object.entries(data);
+      if (!entries.length) {
+        grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;">Nenhum atalho cadastrado ainda. Clique em <strong>+ Atalho</strong>.</div>`;
+        return;
+      }
+      grid.innerHTML = entries.map(([id, item]) => `
+        <a class="tool-tile" href="${item.url}" target="_blank" rel="noopener">
+          <div class="emoji">${item.emoji || "🔗"}</div>
+          <strong>${item.title}</strong>
+          <span>${item.desc || item.url}</span>
+        </a>
+      `).join("");
+    });
+
+    document.getElementById("linkForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      await db.ref("hub_atalhos").push({
+        emoji: document.getElementById("linkEmoji").value.trim() || "🔗",
+        title: document.getElementById("linkTitle").value.trim(),
+        desc: document.getElementById("linkDesc").value.trim(),
+        url: document.getElementById("linkUrl").value.trim()
+      });
+      e.target.reset();
+      document.getElementById("linkEmoji").value = "🔧";
+      closeModal("modalAddLink");
+      showToast("Atalho adicionado!");
+    });
+
+    // ================= DADOS: AGENDA =================
+    db.ref("hub_agenda").on("value", (snap) => {
+      const data = snap.val() || {};
+      const list = document.getElementById("agendaList");
+      const entries = Object.entries(data).sort((a, b) => (a[1].date || "").localeCompare(b[1].date || ""));
+      if (!entries.length) {
+        list.innerHTML = `<p style="color:var(--text-muted);font-size:0.9rem;text-align:center;">Sem eventos na agenda.</p>`;
+        return;
+      }
+      list.innerHTML = entries.map(([id, ev]) => `
+        <div class="list-row">
+          <div>
+            <strong>${ev.title}</strong>
+            <div style="font-size:0.78rem;color:var(--text-muted);">${ev.date}${ev.time ? " às " + ev.time : ""}</div>
+          </div>
+          <button class="btn btn-danger" style="padding:5px 9px;font-size:0.78rem;" onclick="db.ref('hub_agenda/${id}').remove()">✕</button>
+        </div>
+      `).join("");
+    });
+
+    document.getElementById("agendaForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      await db.ref("hub_agenda").push({
+        title: document.getElementById("agendaTitle").value.trim(),
+        date: document.getElementById("agendaDate").value,
+        time: document.getElementById("agendaTime").value
+      });
+      e.target.reset();
+      closeModal("modalAddAgenda");
+      showToast("Evento salvo!");
+    });
+
+    // ================= DADOS: NOTAS =================
+    db.ref("hub_notas").on("value", (snap) => {
+      const data = snap.val() || {};
+      const list = document.getElementById("notasList");
+      const entries = Object.entries(data).reverse();
+      if (!entries.length) {
+        list.innerHTML = `<div class="empty-state">Nenhuma nota salva.</div>`;
+        return;
+      }
+      list.innerHTML = entries.map(([id, n]) => `
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <strong>${n.title}</strong>
+            <button class="btn btn-danger" style="padding:4px 8px;font-size:0.75rem;" onclick="db.ref('hub_notas/${id}').remove()">Excluir</button>
+          </div>
+          <p style="font-size:0.9rem;color:var(--text-muted);white-space:pre-wrap;">${n.body}</p>
+        </div>
+      `).join("");
+    });
+
+    document.getElementById("notaForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      await db.ref("hub_notas").push({
+        title: document.getElementById("notaTitle").value.trim(),
+        body: document.getElementById("notaBody").value.trim()
+      });
+      e.target.reset();
+      closeModal("modalAddNota");
+      showToast("Nota salva!");
+    });
+  </script>
+</body>
+</html>
