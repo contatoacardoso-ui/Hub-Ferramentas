@@ -19,6 +19,12 @@
     <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <style>
+        input[type="text"], textarea {
+            text-transform: uppercase;
+        }
+        input[type="text"]::placeholder, textarea::placeholder {
+            text-transform: none;
+        }
         @media print {
             body { background: white !important; color: black !important; }
             .no-print { display: none !important; }
@@ -53,7 +59,7 @@
 <body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col justify-between font-sans selection:bg-indigo-500 selection:text-white">
 
     <!-- ================= TELA DE LOGIN ================= -->
-    <div id="loginScreen" class="fixed inset-0 z-50 bg-slate-950 flex items-center justify-center p-4">
+    <div id="loginScreen" class="fixed inset-0 z-50 bg-slate-950 flex items-center justify-center p-4 hidden">
         <div class="w-full max-w-sm bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-2xl space-y-5">
             <div class="text-center space-y-1">
                 <div class="w-14 h-14 mx-auto rounded-2xl bg-gradient-to-br from-indigo-500 to-cyan-500 flex items-center justify-center shadow-lg shadow-indigo-500/20 mb-3">
@@ -987,6 +993,33 @@
     </div>
 
     <script>
+        // ================= VERIFICAÇÃO IMEDIATA DE SESSÃO (EVITA PISCAR LOGIN) =================
+        (function verificarSessaoImediata() {
+            let savedId = null;
+            try { savedId = localStorage.getItem('hub_active_profile_id'); } catch (e) {}
+            if (savedId) {
+                document.getElementById('loginScreen').classList.add('hidden');
+                document.getElementById('appWrapper').classList.remove('hidden');
+                let savedTab = null;
+                try { savedTab = localStorage.getItem('active_tab'); } catch (e) {}
+                if (savedTab) {
+                    const viewMap = {
+                        inicio: 'viewInicio',
+                        atalhos: 'viewAtalhos',
+                        remedio: 'viewRemedio',
+                        lembretes: 'viewLembretes',
+                        compras: 'viewCompras'
+                    };
+                    if (viewMap[savedTab]) {
+                        document.getElementById(viewMap[savedTab])?.classList.remove('hidden');
+                    }
+                }
+            } else {
+                document.getElementById('loginScreen').classList.remove('hidden');
+                document.getElementById('appWrapper').classList.add('hidden');
+            }
+        })();
+
         // ================= PWA INSTALÁVEL =================
         function gerarIconePNG(size) {
             const canvas = document.createElement('canvas');
@@ -1133,12 +1166,12 @@
 
         const SEED_DATA = {
             meiLinks: [
-                { name: "Nota Fiscal de Serviços", url: "https://www.nfse.gov.br" },
+                { name: "NOTA FISCAL DE SERVIÇOS", url: "https://www.nfse.gov.br" },
                 { name: "DAS MEI", url: "https://www8.receita.fazenda.gov.br/SimplesNacional/Aplicacoes/ATSPO/pgmei.app/Home/Inicio" }
             ],
             remedios: [
                 {
-                    id: "_61nbhcjm7", nome: "Eritrós", paciente: "Panqueca", tipo: "comprimido", unidadeMedida: "",
+                    id: "_61nbhcjm7", nome: "ERITRÓS", paciente: "PANQUECA", tipo: "comprimido", unidadeMedida: "",
                     usoContinuo: false, qtdComprada: 1,
                     dataInicio: "2026-12-17", horaInicio: "08:00", dataFim: "2027-01-15", horaFim: "08:00",
                     numCaixas: 1, sobraComprimidos: "Nenhuma sobra (exato)", instrucaoDose: "1 comprimido, de 24 em 24 horas",
@@ -1147,7 +1180,7 @@
                 }
             ],
             lembretes: [
-                { texto: "SAMBA NO  CACIQUE DE RAMOS", endereco: "OLARIA", data: "2026-12-20", hora: "19:40", repeticao: "semanal" },
+                { texto: "SAMBA NO CACIQUE DE RAMOS", endereco: "OLARIA", data: "2026-12-20", hora: "19:40", repeticao: "semanal" },
                 { texto: "SAMBA NO MAGALHÃES BAR", endereco: "MEIER", data: "2026-12-25", hora: "19:30", repeticao: "semanal" }
             ],
             entregas: [
@@ -1239,7 +1272,6 @@
             setTimeout(() => m.classList.add('hidden'), 300);
         }
 
-        // Restaura lembrar senha salvo
         function carregarLoginSalvo() {
             try {
                 const raw = localStorage.getItem('hub_remember_login');
@@ -1259,7 +1291,6 @@
             } catch (e) {}
         }
 
-        // Função auxiliar para entrar no app (usada no login e ao atualizar a página)
         function entrarNoApp(id) {
             currentProfile = { id, ...hubProfiles[id] };
             try { localStorage.setItem('hub_active_profile_id', id); } catch (e) {}
@@ -1277,13 +1308,12 @@
             applyProfileTabPermissions(false);
         }
 
-        // Carrega Perfis do Firebase
         db.ref('hub_perfis').on('value', (snap) => {
             const val = snap.val();
             if (!val) {
                 const defaultProfiles = {
                     master: {
-                        nome: 'Alexandre',
+                        nome: 'ALEXANDRE',
                         senha: '1234',
                         isMaster: true,
                         tabs: { inicio: true, atalhos: true, remedio: true, lembretes: true, compras: true }
@@ -1296,11 +1326,14 @@
             renderLoginProfiles();
             carregarLoginSalvo();
 
-            // Restaura a sessão automaticamente ao atualizar a página
             if (!currentProfile) {
                 const savedId = localStorage.getItem('hub_active_profile_id');
                 if (savedId && hubProfiles[savedId]) {
                     entrarNoApp(savedId);
+                } else {
+                    try { localStorage.removeItem('hub_active_profile_id'); } catch (e) {}
+                    document.getElementById('appWrapper').classList.add('hidden');
+                    document.getElementById('loginScreen').classList.remove('hidden');
                 }
             } else if (hubProfiles[currentProfile.id]) {
                 currentProfile = { id: currentProfile.id, ...hubProfiles[currentProfile.id] };
@@ -1312,7 +1345,6 @@
             }
         });
 
-        // Carrega e sincroniza Dados do Firebase (com seed inicial do JSON)
         db.ref('hub_dados').on('value', (snap) => {
             const val = snap.val();
             if (!val) {
@@ -1520,7 +1552,7 @@
         document.getElementById('profileEditorForm').addEventListener('submit', async (e) => {
             e.preventDefault();
             const id = document.getElementById('editProfileId').value || ('user_' + Date.now());
-            const nome = document.getElementById('editProfileName').value.trim();
+            const nome = document.getElementById('editProfileName').value.trim().toUpperCase();
             const senha = document.getElementById('editProfilePass').value.trim();
             const isMaster = hubProfiles[id] ? Boolean(hubProfiles[id].isMaster) : false;
             const tabs = {};
@@ -1607,7 +1639,7 @@
         }
         compraForm.addEventListener('submit', (e) => {
             e.preventDefault();
-            const nome = compraNome.value.trim();
+            const nome = compraNome.value.trim().toUpperCase();
             if (nome) {
                 compras.unshift({ id: '_' + Math.random().toString(36).substr(2, 9), nome, qtd: 1, valor: 0, comprado: false });
                 saveAndRenderCompras();
@@ -1632,7 +1664,7 @@
         document.getElementById('editCompraNomeForm').addEventListener('submit', (e) => {
             e.preventDefault();
             const idx = parseInt(document.getElementById('editCompraNomeIdx').value);
-            const novoNome = document.getElementById('inputEditCompraNome').value.trim();
+            const novoNome = document.getElementById('inputEditCompraNome').value.trim().toUpperCase();
             if (idx > -1 && compras[idx] && novoNome) {
                 compras[idx].nome = novoNome;
                 saveAndRenderCompras();
@@ -1883,7 +1915,6 @@
                 ? item.qtdComprada
                 : (item.numCaixas || 1);
 
-            // Total comprado = nº de caixas/frascos × quantidade por caixa/frasco
             const estoqueInicial = qtdRecipientes * tamEmbalagem;
 
             if (estoqueInicial <= 0) return { restante: null, diasRestantes: null, precisaComprar: false, unidade: '' };
@@ -1910,7 +1941,6 @@
 
             let tem = false;
 
-            // Aviso de estoque baixo / comprar mais remédio
             const listaEstoque = document.getElementById('listaInicioEstoque'); listaEstoque.innerHTML = '';
             let qtdEstoqueBaixo = 0;
             remedios.forEach(r => {
@@ -2164,7 +2194,7 @@
         }
         document.getElementById('linkForm').addEventListener('submit', (e) => {
             e.preventDefault();
-            const name = document.getElementById('linkName').value.trim();
+            const name = document.getElementById('linkName').value.trim().toUpperCase();
             let url = document.getElementById('linkUrl').value.trim();
             if (!url.startsWith('http://') && !url.startsWith('https://')) url = 'https://' + url;
             const idx = parseInt(document.getElementById('linkEditIndex').value);
@@ -2224,7 +2254,7 @@
             document.getElementById('remUsoContinuo').checked = Boolean(item.usoContinuo);
             toggleUsoContinuoUI();
             selecionarTipoForma(item.tipo || 'comprimido');
-            if (item.tipo === 'liquido') document.getElementById('remUnidade').value = item.unidadeMedida || 'gotas';
+            if (item.tipo === 'liquido') document.getElementById('remUnidade').value = item.unidadeMedida || 'GOTAS';
             const [a,m,d] = item.dataInicio.split('-').map(Number), [hr,mn] = (item.horaInicio || '08:00').split(':').map(Number);
             inicializarCamposDataHoraPadrao('remDataInicio','txtRemDataInicioSelecionada','remHoraInicio','txtRemHoraInicioSelecionada', new Date(a,m-1,d,hr,mn));
             document.getElementById('remDose').value = item.doseNum;
@@ -2273,7 +2303,7 @@
             document.getElementById('emptyRemedio').classList.toggle('hidden', remedios.length > 0);
             if (!remedios.length) return;
             const grp = {};
-            remedios.forEach(r => { const p = (r.paciente || 'Geral').trim(); (grp[p] = grp[p] || []).push(r); });
+            remedios.forEach(r => { const p = (r.paciente || 'GERAL').trim(); (grp[p] = grp[p] || []).push(r); });
             Object.keys(grp).forEach((pac, pIdx) => {
                 const lista = grp[pac].sort((a,b) => calcularProximaTomadaDataObj(a) - calcularProximaTomadaDataObj(b));
                 let html = '<div class="space-y-4">';
@@ -2342,9 +2372,10 @@
         }
         document.getElementById('remedioForm').addEventListener('submit', (e) => {
             e.preventDefault();
-            const nome = document.getElementById('remNome').value.trim(), paciente = document.getElementById('remPaciente').value.trim();
+            const nome = document.getElementById('remNome').value.trim().toUpperCase();
+            const paciente = document.getElementById('remPaciente').value.trim().toUpperCase();
             const usoContinuo = document.getElementById('remUsoContinuo').checked;
-            const tipo = tipoRemedioSelecionado, unidadeMedida = tipo === 'liquido' ? document.getElementById('remUnidade').value.trim() : '';
+            const tipo = tipoRemedioSelecionado, unidadeMedida = tipo === 'liquido' ? document.getElementById('remUnidade').value.trim().toUpperCase() : '';
             const dataInicio = document.getElementById('remDataInicio').value, horaInicio = document.getElementById('remHoraInicio').value;
             const dose = parseFloat(document.getElementById('remDose').value), horas = parseFloat(document.getElementById('remHoras').value);
             const qtdEmb = parseFloat(document.getElementById('remCartela').value);
@@ -2435,8 +2466,8 @@
         document.getElementById('lembreteForm').addEventListener('submit', (e) => {
             e.preventDefault();
             const obj = {
-                texto: document.getElementById('lembreteTexto').value.trim(),
-                endereco: document.getElementById('lembreteEndereco').value.trim(),
+                texto: document.getElementById('lembreteTexto').value.trim().toUpperCase(),
+                endereco: document.getElementById('lembreteEndereco').value.trim().toUpperCase(),
                 data: document.getElementById('lembreteData').value,
                 hora: document.getElementById('lembreteHora').value,
                 repeticao: document.getElementById('lembreteRepeticao').value
@@ -2511,6 +2542,23 @@
             };
             reader.readAsText(file); event.target.value = '';
         }
+
+        // ================= CAIXA ALTA AUTOMÁTICA EM TODOS OS CAMPOS DE TEXTO =================
+        document.addEventListener('input', (e) => {
+            const el = e.target;
+            if (el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && el.type === 'text'))) {
+                if (el.id === 'inputNovoValorUnitario' || el.id === 'inputNomeBackup' || el.id === 'editProfilePass' || el.getAttribute('inputmode') === 'numeric') return;
+                const start = el.selectionStart;
+                const end = el.selectionEnd;
+                const upper = el.value.toUpperCase();
+                if (el.value !== upper) {
+                    el.value = upper;
+                    if (start !== null && end !== null) {
+                        el.setSelectionRange(start, end);
+                    }
+                }
+            }
+        });
     </script>
 </body>
 </html>
