@@ -964,26 +964,23 @@
     </div>
 
     <script>
-        // ================= PWA INSTALÁVEL (PNG + SW + PROMPT NATIVO) =================
+        // ================= PWA INSTALÁVEL (ISOLADO DO AMOR.IM) =================
         function gerarIconePNG(size) {
             const canvas = document.createElement('canvas');
             canvas.width = size;
             canvas.height = size;
             const ctx = canvas.getContext('2d');
 
-            // Fundo escuro arredondado
             ctx.fillStyle = '#0f172a';
             ctx.beginPath();
             ctx.roundRect(0, 0, size, size, size * 0.22);
             ctx.fill();
 
-            // Gradiente interno
             const grad = ctx.createLinearGradient(0, 0, size, size);
             grad.addColorStop(0, '#6366f1');
             grad.addColorStop(1, '#06b6d4');
             ctx.fillStyle = grad;
 
-            // 3 barras estilizadas (ícone do Hub)
             const pad = size * 0.26;
             const barH = size * 0.11;
             const gap = size * 0.07;
@@ -1007,23 +1004,24 @@
             appleIcon.href = icon192;
             document.head.appendChild(appleIcon);
 
-            const currentUrl = window.location.href.split('#')[0].split('?')[0];
-            const scopeUrl = currentUrl.substring(0, currentUrl.lastIndexOf('/') + 1);
+            const baseUrl = window.location.href.split('#')[0].split('?')[0];
+            const scopeUrl = baseUrl.substring(0, baseUrl.lastIndexOf('/') + 1);
+            const uniqueStartUrl = baseUrl + '?app=hub-ferramentas';
 
             const manifest = {
-                id: currentUrl,
-                name: "Hub de Ferramentas",
-                short_name: "Hub",
-                description: "Central de entregas, remédios, agenda e compras.",
-                start_url: currentUrl,
+                id: 'hub-ferramentas-standalone:' + window.location.pathname,
+                name: 'Hub de Ferramentas',
+                short_name: 'Hub',
+                description: 'Central de entregas, remédios, agenda e compras.',
+                start_url: uniqueStartUrl,
                 scope: scopeUrl,
-                display: "standalone",
-                orientation: "portrait",
-                background_color: "#030712",
-                theme_color: "#030712",
+                display: 'standalone',
+                orientation: 'portrait',
+                background_color: '#030712',
+                theme_color: '#030712',
                 icons: [
-                    { src: icon192, sizes: "192x192", type: "image/png", purpose: "any" },
-                    { src: icon512, sizes: "512x512", type: "image/png", purpose: "any maskable" }
+                    { src: icon192, sizes: '192x192', type: 'image/png', purpose: 'any' },
+                    { src: icon512, sizes: '512x512', type: 'image/png', purpose: 'any maskable' }
                 ]
             };
 
@@ -1033,19 +1031,6 @@
             link.rel = 'manifest';
             link.href = 'data:application/manifest+json;base64,' + manifestBase64;
             document.head.appendChild(link);
-
-            if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-                const swCode = `
-                    self.addEventListener('install', (e) => self.skipWaiting());
-                    self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
-                    self.addEventListener('fetch', (e) => {
-                        e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
-                    });
-                `;
-                const swBlob = new Blob([swCode], { type: 'application/javascript' });
-                const swUrl = URL.createObjectURL(swBlob);
-                navigator.serviceWorker.register(swUrl).catch(() => {});
-            }
         })();
 
         const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
