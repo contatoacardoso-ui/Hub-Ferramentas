@@ -964,7 +964,7 @@
     </div>
 
     <script>
-        // ================= PWA INSTALÁVEL (ISOLADO DO AMOR.IM) =================
+        // ================= PWA INSTALÁVEL (AJUSTADO) =================
         function gerarIconePNG(size) {
             const canvas = document.createElement('canvas');
             canvas.width = size;
@@ -1005,23 +1005,20 @@
             document.head.appendChild(appleIcon);
 
             const baseUrl = window.location.href.split('#')[0].split('?')[0];
-            const scopeUrl = baseUrl.substring(0, baseUrl.lastIndexOf('/') + 1);
-            const uniqueStartUrl = baseUrl + '?app=hub-ferramentas';
 
             const manifest = {
-                id: 'hub-ferramentas-standalone:' + window.location.pathname,
+                id: baseUrl,
                 name: 'Hub de Ferramentas',
                 short_name: 'Hub',
                 description: 'Central de entregas, remédios, agenda e compras.',
-                start_url: uniqueStartUrl,
-                scope: scopeUrl,
+                start_url: baseUrl,
                 display: 'standalone',
                 orientation: 'portrait',
                 background_color: '#030712',
                 theme_color: '#030712',
                 icons: [
                     { src: icon192, sizes: '192x192', type: 'image/png', purpose: 'any' },
-                    { src: icon512, sizes: '512x512', type: 'image/png', purpose: 'any maskable' }
+                    { src: icon512, sizes: '512x512', type: 'image/png', purpose: 'any' }
                 ]
             };
 
@@ -1031,6 +1028,23 @@
             link.rel = 'manifest';
             link.href = 'data:application/manifest+json;base64,' + manifestBase64;
             document.head.appendChild(link);
+
+            if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.hostname === 'localhost')) {
+                navigator.serviceWorker.getRegistrations().then((registrations) => {
+                    registrations.forEach((reg) => {
+                        if (reg.active && reg.active.scriptURL && reg.active.scriptURL.startsWith('blob:')) {
+                            reg.unregister().catch(() => {});
+                        }
+                    });
+                }).catch(() => {});
+
+                const swUrl = new URL('./sw.js', baseUrl).href;
+                fetch(swUrl, { method: 'HEAD' }).then((resp) => {
+                    if (resp.ok) {
+                        navigator.serviceWorker.register(swUrl).catch(() => {});
+                    }
+                }).catch(() => {});
+            }
         })();
 
         const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
