@@ -725,8 +725,8 @@
                     </div>
                 </div>
                 <div>
-                    <label id="labelQtdComprada" class="block text-xs font-medium text-slate-400 mb-1.5">Quantidade Comprada (opcional — se comprou menos)</label>
-                    <input type="number" step="0.1" id="remQtdComprada" placeholder="Deixe em branco para usar o total da caixa" inputmode="decimal" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-slate-100 placeholder-slate-600 focus:outline-none focus:border-indigo-500 transition">
+                    <label id="labelQtdComprada" class="block text-xs font-medium text-slate-400 mb-1.5">Quantidade de Caixas Compradas (Ex: 1)</label>
+                    <input type="number" min="1" step="1" id="remQtdComprada" placeholder="Ex: 1" inputmode="numeric" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-slate-100 placeholder-slate-600 focus:outline-none focus:border-indigo-500 transition">
                 </div>
                 <div class="flex items-center justify-end gap-2.5 pt-2">
                     <button type="button" onclick="closeRemedioModal()" class="bg-slate-950 border border-slate-800 hover:bg-slate-800 text-slate-300 font-medium rounded-xl px-4 py-2.5 text-sm transition cursor-pointer">Cancelar</button>
@@ -1139,7 +1139,7 @@
             remedios: [
                 {
                     id: "_61nbhcjm7", nome: "Eritrós", paciente: "Panqueca", tipo: "comprimido", unidadeMedida: "",
-                    usoContinuo: false, qtdComprada: 30,
+                    usoContinuo: false, qtdComprada: 1,
                     dataInicio: "2026-12-17", horaInicio: "08:00", dataFim: "2027-01-15", horaFim: "08:00",
                     numCaixas: 1, sobraComprimidos: "Nenhuma sobra (exato)", instrucaoDose: "1 comprimido, de 24 em 24 horas",
                     totalDoses: 30, doseNum: 1, horasNum: 24, cartelaNum: 30, diasNum: 30,
@@ -1259,6 +1259,24 @@
             } catch (e) {}
         }
 
+        // Função auxiliar para entrar no app (usada no login e ao atualizar a página)
+        function entrarNoApp(id) {
+            currentProfile = { id, ...hubProfiles[id] };
+            try { localStorage.setItem('hub_active_profile_id', id); } catch (e) {}
+            document.getElementById('loginScreen').classList.add('hidden');
+            document.getElementById('appWrapper').classList.remove('hidden');
+            document.getElementById('currentUserSubtitle').textContent =
+                `Olá, ${currentProfile.nome}${currentProfile.isMaster ? ' • Master' : ''}`;
+            document.getElementById('btnOpenMasterProfiles').classList.toggle('hidden', !currentProfile.isMaster);
+
+            renderLinks();
+            renderRemedios();
+            renderLembretes();
+            renderEntregas();
+            renderCompras();
+            applyProfileTabPermissions(false);
+        }
+
         // Carrega Perfis do Firebase
         db.ref('hub_perfis').on('value', (snap) => {
             const val = snap.val();
@@ -1277,10 +1295,18 @@
             hubProfiles = val;
             renderLoginProfiles();
             carregarLoginSalvo();
-            if (currentProfile && hubProfiles[currentProfile.id]) {
+
+            // Restaura a sessão automaticamente ao atualizar a página
+            if (!currentProfile) {
+                const savedId = localStorage.getItem('hub_active_profile_id');
+                if (savedId && hubProfiles[savedId]) {
+                    entrarNoApp(savedId);
+                }
+            } else if (hubProfiles[currentProfile.id]) {
                 currentProfile = { id: currentProfile.id, ...hubProfiles[currentProfile.id] };
                 applyProfileTabPermissions(false);
             }
+
             if (!document.getElementById('profilesModal').classList.contains('hidden')) {
                 renderMasterProfilesList();
             }
@@ -1385,23 +1411,12 @@
                 }
             } catch (e) {}
 
-            currentProfile = { id, ...hubProfiles[id] };
-            document.getElementById('loginScreen').classList.add('hidden');
-            document.getElementById('appWrapper').classList.remove('hidden');
-            document.getElementById('currentUserSubtitle').textContent =
-                `Olá, ${currentProfile.nome}${currentProfile.isMaster ? ' • Master' : ''}`;
-            document.getElementById('btnOpenMasterProfiles').classList.toggle('hidden', !currentProfile.isMaster);
-
-            renderLinks();
-            renderRemedios();
-            renderLembretes();
-            renderEntregas();
-            renderCompras();
-            applyProfileTabPermissions(false);
+            entrarNoApp(id);
         });
 
         function logoutApp() {
             currentProfile = null;
+            try { localStorage.removeItem('hub_active_profile_id'); } catch (e) {}
             const lembrar = document.getElementById('lembrarSenhaCheckbox').checked;
             if (!lembrar) document.getElementById('loginPasswordInput').value = '';
             document.getElementById('appWrapper').classList.add('hidden');
@@ -1856,15 +1871,20 @@
             if (abrindo && contentId === 'contentRelatorioGrafico') renderGraficosEntregas();
         }
 
-        // ---- CÁLCULO DE ESTOQUE RESTANTE DO REMÉDIO ----
+        // ---- CÁLCULO DE ESTOQUE RESTANTE DO REMÉDIO (POR CAIXAS/FRASCOS) ----
         function calcularInfoEstoque(item) {
             const dosesTomadas = Object.keys(item.dosesConcluidas || {}).length;
             const dose = parseFloat(item.doseNum) || 1;
             const horas = parseFloat(item.horasNum) || 24;
             const dosesPorDia = 24 / horas;
-            const estoqueInicial = (typeof item.qtdComprada === 'number' && item.qtdComprada > 0)
+
+            const tamEmbalagem = parseFloat(item.cartelaNum) || 0;
+            const qtdRecipientes = (typeof item.qtdComprada === 'number' && item.qtdComprada > 0)
                 ? item.qtdComprada
-                : (parseFloat(item.cartelaNum) || 0);
+                : (item.numCaixas || 1);
+
+            // Total comprado = nº de caixas/frascos × quantidade por caixa/frasco
+            const estoqueInicial = qtdRecipientes * tamEmbalagem;
 
             if (estoqueInicial <= 0) return { restante: null, diasRestantes: null, precisaComprar: false, unidade: '' };
 
@@ -2180,7 +2200,9 @@
             document.getElementById('remUnidade').required = tipo === 'liquido';
             document.getElementById('labelDose').textContent = tipo === 'liquido' ? "Dose (Ex: 15 ou 5)" : "Dose (Ex: 0.5 ou 1)";
             document.getElementById('labelEmbalagem').textContent = tipo === 'liquido' ? "Volume Total do Frasco (mL)" : "Comp. na Caixa";
-            document.getElementById('labelQtdComprada').textContent = tipo === 'liquido' ? "Volume Comprado em mL (opcional — se comprou menos)" : "Quantidade Comprada em comp. (opcional — se comprou menos)";
+            document.getElementById('labelQtdComprada').textContent = tipo === 'liquido'
+                ? "Quantidade de Frascos Comprados (Ex: 1)"
+                : "Quantidade de Caixas Compradas (Ex: 1)";
         }
         function openRemedioModal() {
             document.getElementById('remedioEditIndex').value = "-1";
@@ -2328,7 +2350,7 @@
             const qtdEmb = parseFloat(document.getElementById('remCartela').value);
             const dias = usoContinuo ? 0 : parseInt(document.getElementById('remDias').value);
             const qtdCompRaw = parseFloat(document.getElementById('remQtdComprada').value);
-            const qtdComprada = (!isNaN(qtdCompRaw) && qtdCompRaw > 0) ? qtdCompRaw : qtdEmb;
+            const qtdComprada = (!isNaN(qtdCompRaw) && qtdCompRaw > 0) ? qtdCompRaw : 1;
 
             const totalDoses = usoContinuo ? 0 : Math.round(dias * (24 / horas));
             let numCaixas = 1, sobraComprimidos = "Nenhuma sobra (exato)", instrucaoDose = "";
