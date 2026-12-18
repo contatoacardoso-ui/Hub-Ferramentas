@@ -68,13 +68,15 @@
             <form id="loginForm" class="space-y-4">
                 <div>
                     <label class="block text-xs font-medium text-slate-400 mb-1.5">Perfil</label>
-                    <select id="loginProfileSelect" required class="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-slate-100 focus:outline-none focus:border-indigo-500 transition">
-                        <option value="">Carregando perfis...</option>
-                    </select>
+                    <button type="button" onclick="openLoginProfilePopup()" class="w-full bg-slate-950 border border-slate-800 hover:border-indigo-500/60 rounded-xl px-4 py-2.5 text-left text-sm text-slate-100 flex items-center justify-between transition cursor-pointer">
+                        <span id="txtLoginProfileSelected" class="truncate text-slate-400">Carregando perfis...</span>
+                        <i class="fa-solid fa-chevron-down text-xs text-indigo-400 ml-2 shrink-0"></i>
+                    </button>
+                    <input type="hidden" id="loginProfileSelect" required>
                 </div>
                 <div>
                     <label class="block text-xs font-medium text-slate-400 mb-1.5">Senha</label>
-                    <input type="password" id="loginPasswordInput" inputmode="numeric" placeholder="Digite sua senha" required class="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-slate-100 placeholder-slate-600 focus:outline-none focus:border-indigo-500 transition">
+                    <input type="password" id="loginPasswordInput" placeholder="Digite sua senha" required class="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-slate-100 placeholder-slate-600 focus:outline-none focus:border-indigo-500 transition">
                 </div>
                 <div id="loginErrorMsg" class="hidden text-xs text-rose-400 text-center font-medium bg-rose-950/30 border border-rose-900/50 rounded-xl py-2 px-3"></div>
                 <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-semibold rounded-xl py-2.5 text-sm shadow-lg shadow-indigo-600/25 transition cursor-pointer">
@@ -793,15 +795,11 @@
                 </div>
                 <div>
                     <label class="block text-xs font-medium text-slate-400 mb-1.5">Repetição</label>
-                    <select id="lembreteRepeticao" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-slate-100 focus:outline-none focus:border-indigo-500 transition">
-                        <option value="nenhuma">Não se repete</option>
-                        <option value="diaria">Todo dia</option>
-                        <option value="dias_uteis">Dias úteis (Seg a Sex)</option>
-                        <option value="semanal">Toda semana</option>
-                        <option value="quinzenal">De 15 em 15 dias</option>
-                        <option value="mensal">Uma vez ao mês</option>
-                        <option value="anual">Uma vez ao ano</option>
-                    </select>
+                    <button type="button" onclick="openRepeticaoPopup()" class="w-full bg-slate-950 border border-slate-800 hover:border-indigo-500/60 rounded-xl px-4 py-2.5 text-left text-sm text-slate-100 flex items-center justify-between transition cursor-pointer">
+                        <span id="txtLembreteRepeticaoSelecionada" class="truncate">Não se repete</span>
+                        <i class="fa-solid fa-chevron-down text-xs text-indigo-400 ml-2 shrink-0"></i>
+                    </button>
+                    <input type="hidden" id="lembreteRepeticao" value="nenhuma">
                 </div>
                 <div class="flex items-center justify-end gap-2.5 pt-2">
                     <button type="button" onclick="closeLembreteModal()" class="bg-slate-950 border border-slate-800 hover:bg-slate-800 text-slate-300 font-medium rounded-xl px-4 py-2.5 text-sm transition cursor-pointer">Cancelar</button>
@@ -950,6 +948,21 @@
         </div>
     </div>
 
+    <!-- MODAL POP-UP MODERNO DE SELEÇÃO (Login e Agenda) -->
+    <div id="selectPopupModal" class="fixed inset-0 bg-slate-950/85 backdrop-blur-md z-60 flex items-center justify-center p-4 hidden opacity-0 transition-opacity duration-300">
+        <div id="selectPopupContent" class="bg-slate-900 border border-slate-800 rounded-2xl p-5 max-w-xs w-full shadow-2xl scale-95 transition-transform duration-300 space-y-4">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+                <h3 id="selectPopupTitle" class="text-sm font-bold text-slate-100 flex items-center gap-2">
+                    <i class="fa-solid fa-list text-indigo-400"></i> Selecionar opção
+                </h3>
+                <button type="button" onclick="closeSelectPopup()" class="w-7 h-7 rounded-xl bg-slate-950 border border-slate-800 text-slate-400 hover:text-slate-200 flex items-center justify-center transition cursor-pointer">
+                    <i class="fa-solid fa-xmark text-xs"></i>
+                </button>
+            </div>
+            <div id="selectPopupList" class="space-y-2 max-h-64 overflow-y-auto pr-1"></div>
+        </div>
+    </div>
+
     <script>
         // ================= PWA (MANIFESTO DINÂMICO) =================
         (function setupPWA() {
@@ -1060,6 +1073,16 @@
             { id: 'compras', label: 'Compras', btnId: 'tabComprasBtn', icon: 'fa-cart-shopping' }
         ];
 
+        const OPCOES_REPETICAO = [
+            { value: 'nenhuma', label: 'Não se repete', icon: 'fa-ban' },
+            { value: 'diaria', label: 'Todo dia', icon: 'fa-rotate' },
+            { value: 'dias_uteis', label: 'Dias úteis (Seg a Sex)', icon: 'fa-briefcase' },
+            { value: 'semanal', label: 'Toda semana', icon: 'fa-calendar-week' },
+            { value: 'quinzenal', label: 'De 15 em 15 dias', icon: 'fa-calendar-days' },
+            { value: 'mensal', label: 'Uma vez ao mês', icon: 'fa-calendar' },
+            { value: 'anual', label: 'Uma vez ao ano', icon: 'fa-cake-candles' }
+        ];
+
         let hubProfiles = {};
         let currentProfile = null;
 
@@ -1069,6 +1092,44 @@
         let links = [...SEED_DATA.meiLinks];
         let remedios = [...SEED_DATA.remedios];
         let lembretes = [...SEED_DATA.lembretes];
+
+        // ================= POP-UP MODERNO DE SELEÇÃO =================
+        function openSelectPopup(title, options, currentValue, onSelect) {
+            document.getElementById('selectPopupTitle').innerHTML = `<i class="fa-solid fa-list text-indigo-400"></i> ${title}`;
+            const list = document.getElementById('selectPopupList');
+            list.innerHTML = '';
+            options.forEach(opt => {
+                const isActive = String(opt.value) === String(currentValue);
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = `w-full px-3.5 py-2.5 rounded-xl text-left text-sm font-medium border transition flex items-center justify-between cursor-pointer ${
+                    isActive
+                        ? 'bg-indigo-600/20 border-indigo-500 text-indigo-200'
+                        : 'bg-slate-950 border-slate-800 text-slate-200 hover:border-slate-700'
+                }`;
+                btn.innerHTML = `
+                    <span class="flex items-center gap-2.5 truncate">
+                        <i class="fa-solid ${opt.icon || 'fa-user'} text-xs ${isActive ? 'text-indigo-400' : 'text-slate-500'}"></i>
+                        <span class="truncate">${opt.label}</span>
+                    </span>
+                    ${isActive ? '<i class="fa-solid fa-check text-xs text-indigo-400 shrink-0"></i>' : ''}
+                `;
+                btn.onclick = () => {
+                    onSelect(opt);
+                    closeSelectPopup();
+                };
+                list.appendChild(btn);
+            });
+            const m = document.getElementById('selectPopupModal'), c = document.getElementById('selectPopupContent');
+            m.classList.remove('hidden');
+            setTimeout(() => { m.classList.remove('opacity-0'); c.classList.remove('scale-95'); c.classList.add('scale-100'); }, 10);
+        }
+
+        function closeSelectPopup() {
+            const m = document.getElementById('selectPopupModal'), c = document.getElementById('selectPopupContent');
+            m.classList.add('opacity-0'); c.classList.remove('scale-100'); c.classList.add('scale-95');
+            setTimeout(() => m.classList.add('hidden'), 300);
+        }
 
         // Carrega Perfis do Firebase
         db.ref('hub_perfis').on('value', (snap) => {
@@ -1132,14 +1193,45 @@
         }
 
         function renderLoginProfiles() {
-            const sel = document.getElementById('loginProfileSelect');
-            if (!sel) return;
-            const prev = sel.value;
-            sel.innerHTML = `<option value="">Selecione um perfil...</option>` +
-                Object.entries(hubProfiles).map(([id, p]) =>
-                    `<option value="${id}">${p.nome}${p.isMaster ? ' (Master)' : ''}</option>`
-                ).join('');
-            if (prev && hubProfiles[prev]) sel.value = prev;
+            const hidden = document.getElementById('loginProfileSelect');
+            const label = document.getElementById('txtLoginProfileSelected');
+            if (!hidden || !label) return;
+            const entries = Object.entries(hubProfiles);
+            if (!entries.length) {
+                hidden.value = '';
+                label.textContent = 'Nenhum perfil encontrado';
+                label.classList.add('text-slate-400');
+                return;
+            }
+            const currentId = hidden.value && hubProfiles[hidden.value] ? hidden.value : entries[0][0];
+            hidden.value = currentId;
+            const p = hubProfiles[currentId];
+            label.textContent = `${p.nome}${p.isMaster ? ' (Master)' : ''}`;
+            label.classList.remove('text-slate-400');
+        }
+
+        function openLoginProfilePopup() {
+            const hidden = document.getElementById('loginProfileSelect');
+            const label = document.getElementById('txtLoginProfileSelected');
+            const options = Object.entries(hubProfiles).map(([id, p]) => ({
+                value: id,
+                label: `${p.nome}${p.isMaster ? ' (Master)' : ''}`,
+                icon: p.isMaster ? 'fa-crown' : 'fa-user'
+            }));
+            openSelectPopup('Selecionar Perfil', options, hidden.value, (opt) => {
+                hidden.value = opt.value;
+                label.textContent = opt.label;
+                label.classList.remove('text-slate-400');
+            });
+        }
+
+        function openRepeticaoPopup() {
+            const hidden = document.getElementById('lembreteRepeticao');
+            const label = document.getElementById('txtLembreteRepeticaoSelecionada');
+            openSelectPopup('Repetição', OPCOES_REPETICAO, hidden.value, (opt) => {
+                hidden.value = opt.value;
+                label.textContent = opt.label;
+            });
         }
 
         document.getElementById('loginForm').addEventListener('submit', (e) => {
@@ -2055,6 +2147,8 @@
         function openLembreteModal() {
             document.getElementById('lembreteEditIndex').value = "-1";
             document.getElementById('lembreteForm').reset();
+            document.getElementById('lembreteRepeticao').value = 'nenhuma';
+            document.getElementById('txtLembreteRepeticaoSelecionada').textContent = 'Não se repete';
             inicializarCamposDataHoraPadrao('lembreteData','txtLembreteDataSelecionada','lembreteHora','txtLembreteHoraSelecionada', new Date());
             const m = document.getElementById('lembreteModal'), c = document.getElementById('lembreteModalContent');
             m.classList.remove('hidden'); setTimeout(() => { m.classList.remove('opacity-0'); c.classList.remove('scale-95'); c.classList.add('scale-100'); }, 10);
@@ -2066,7 +2160,10 @@
             document.getElementById('lembreteEndereco').value = item.endereco || '';
             const [a,m,d] = item.data.split('-').map(Number), [hr,mn] = (item.hora||'00:00').split(':').map(Number);
             inicializarCamposDataHoraPadrao('lembreteData','txtLembreteDataSelecionada','lembreteHora','txtLembreteHoraSelecionada', new Date(a,m-1,d,hr,mn));
-            document.getElementById('lembreteRepeticao').value = item.repeticao || 'nenhuma';
+            const repVal = item.repeticao || 'nenhuma';
+            document.getElementById('lembreteRepeticao').value = repVal;
+            const repObj = OPCOES_REPETICAO.find(o => o.value === repVal) || OPCOES_REPETICAO[0];
+            document.getElementById('txtLembreteRepeticaoSelecionada').textContent = repObj.label;
             const md = document.getElementById('lembreteModal'), c = document.getElementById('lembreteModalContent');
             md.classList.remove('hidden'); setTimeout(() => { md.classList.remove('opacity-0'); c.classList.remove('scale-95'); c.classList.add('scale-100'); }, 10);
         }
