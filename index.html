@@ -529,9 +529,6 @@
                 </button>
             </div>
             <div id="masterProfilesList" class="space-y-2.5"></div>
-            <button type="button" onclick="enableMegaForAllProfiles()" class="w-full bg-emerald-600/15 hover:bg-emerald-600/25 border border-emerald-500/40 text-emerald-300 font-medium rounded-xl py-2.5 text-xs transition flex items-center justify-center gap-1.5 cursor-pointer">
-                <i class="fa-solid fa-clover"></i> Incluir Aba Mega-Sena em Todos os Perfis
-            </button>
             <button onclick="openProfileEditor(null)" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-medium rounded-xl py-2.5 text-xs transition flex items-center justify-center gap-1.5 cursor-pointer shadow-lg">
                 <i class="fa-solid fa-user-plus"></i> Criar Novo Perfil
             </button>
@@ -1613,24 +1610,6 @@
             const content = document.getElementById('profilesModalContent');
             modal.classList.add('opacity-0'); content.classList.remove('scale-100'); content.classList.add('scale-95');
             setTimeout(() => modal.classList.add('hidden'), 300);
-        }
-
-        async function enableMegaForAllProfiles() {
-            const entries = Object.entries(hubProfiles);
-            if (!entries.length) return;
-            const updates = {};
-            entries.forEach(([id, p]) => {
-                updates[`${id}/tabs/megasena`] = true;
-                hubProfiles[id].tabs = { ...(p.tabs || {}), megasena: true };
-            });
-            try {
-                await db.ref('hub_perfis').update(updates);
-                renderMasterProfilesList();
-                applyProfileTabPermissions(false);
-                showModernAlert("Aba Liberada", "A aba Mega-Sena foi ativada em todos os perfis.");
-            } catch (e) {
-                showModernAlert("Aviso", "Não foi possível atualizar todos os perfis no Firebase.", "erro");
-            }
         }
 
         function renderMasterProfilesList() {
