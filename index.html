@@ -137,7 +137,7 @@
                 </header>
 
                 <!-- Sistema de Abas -->
-                <div class="flex items-center gap-2 border-b border-slate-800 pb-2 overflow-x-auto">
+                <div id="tabsBar" class="flex items-center gap-2 border-b border-slate-800 pb-2 overflow-x-auto">
                     <button onclick="switchTab('inicio')" id="tabInicioBtn" class="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition cursor-pointer bg-slate-900 text-slate-400 hover:text-slate-200 border border-slate-800 shrink-0">
                         <i class="fa-solid fa-house"></i> Início
                     </button>
@@ -529,6 +529,9 @@
                 </button>
             </div>
             <div id="masterProfilesList" class="space-y-2.5"></div>
+            <button type="button" onclick="enableMegaForAllProfiles()" class="w-full bg-emerald-600/15 hover:bg-emerald-600/25 border border-emerald-500/40 text-emerald-300 font-medium rounded-xl py-2.5 text-xs transition flex items-center justify-center gap-1.5 cursor-pointer">
+                <i class="fa-solid fa-clover"></i> Incluir Aba Mega-Sena em Todos os Perfis
+            </button>
             <button onclick="openProfileEditor(null)" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-medium rounded-xl py-2.5 text-xs transition flex items-center justify-center gap-1.5 cursor-pointer shadow-lg">
                 <i class="fa-solid fa-user-plus"></i> Criar Novo Perfil
             </button>
@@ -1074,20 +1077,6 @@
             if (savedId) {
                 document.getElementById('loginScreen').classList.add('hidden');
                 document.getElementById('appWrapper').classList.remove('hidden');
-                let savedTab = null;
-                try { savedTab = localStorage.getItem('active_tab'); } catch (e) {}
-                if (savedTab) {
-                    const viewMap = {
-                        inicio: 'viewInicio',
-                        atalhos: 'viewAtalhos',
-                        remedio: 'viewRemedio',
-                        lembretes: 'viewLembretes',
-                        compras: 'viewCompras'
-                    };
-                    if (viewMap[savedTab]) {
-                        document.getElementById(viewMap[savedTab])?.classList.remove('hidden');
-                    }
-                }
             } else {
                 document.getElementById('loginScreen').classList.remove('hidden');
                 document.getElementById('appWrapper').classList.add('hidden');
@@ -1390,6 +1379,18 @@
             } catch (e) {}
         }
 
+        function ensureMasterMegaTabInFirebase() {
+            if (!currentProfile || !currentProfile.isMaster) return;
+            currentProfile.tabs = { ...(currentProfile.tabs || {}), megasena: true };
+            if (hubProfiles[currentProfile.id]) {
+                hubProfiles[currentProfile.id].tabs = {
+                    ...(hubProfiles[currentProfile.id].tabs || {}),
+                    megasena: true
+                };
+            }
+            db.ref(`hub_perfis/${currentProfile.id}/tabs/megasena`).set(true).catch(() => {});
+        }
+
         function entrarNoApp(id) {
             currentProfile = { id, ...hubProfiles[id] };
             try { localStorage.setItem('hub_active_profile_id', id); } catch (e) {}
@@ -1398,6 +1399,8 @@
             document.getElementById('currentUserSubtitle').textContent =
                 `Olá, ${currentProfile.nome}${currentProfile.isMaster ? ' • Master' : ''}`;
             document.getElementById('btnOpenMasterProfiles').classList.toggle('hidden', !currentProfile.isMaster);
+
+            ensureMasterMegaTabInFirebase();
 
             renderLinks();
             renderRemedios();
@@ -1566,14 +1569,14 @@
             const allowed = [];
             const isMaster = Boolean(currentProfile && currentProfile.isMaster);
 
-            if (isMaster && currentProfile?.tabs?.megasena !== true) {
-                db.ref(`hub_perfis/${currentProfile.id}/tabs/megasena`).set(true).catch(() => {});
+            if (isMaster) {
+                ensureMasterMegaTabInFirebase();
             }
 
             ALL_TABS.forEach(t => {
                 const btn = document.getElementById(t.btnId);
                 const isAllowed = Boolean(
-                    currentProfile && (isMaster || (currentProfile.tabs && currentProfile.tabs[t.id]))
+                    currentProfile && (isMaster || (currentProfile.tabs && currentProfile.tabs[t.id] === true))
                 );
                 if (btn) btn.classList.toggle('hidden', !isAllowed);
                 if (isAllowed) allowed.push(t.id);
@@ -1581,13 +1584,15 @@
 
             const noTabs = document.getElementById('noTabsAvailable');
             if (allowed.length === 0) {
-                ['viewInicio','viewAtalhos','viewRemedio','viewLembretes','viewCompras','viewMegaSena'].forEach(id => document.getElementById(id).classList.add('hidden'));
+                ['viewInicio','viewAtalhos','viewRemedio','viewLembretes','viewCompras','viewMegaSena']
+                    .forEach(id => document.getElementById(id)?.classList.add('hidden'));
                 noTabs.classList.remove('hidden');
                 return;
             }
             noTabs.classList.add('hidden');
 
-            const currentSaved = localStorage.getItem('active_tab');
+            let currentSaved = null;
+            try { currentSaved = localStorage.getItem('active_tab'); } catch (e) {}
             if (!forceFirst && currentSaved && allowed.includes(currentSaved)) {
                 switchTab(currentSaved);
             } else {
@@ -1610,10 +1615,28 @@
             setTimeout(() => modal.classList.add('hidden'), 300);
         }
 
+        async function enableMegaForAllProfiles() {
+            const entries = Object.entries(hubProfiles);
+            if (!entries.length) return;
+            const updates = {};
+            entries.forEach(([id, p]) => {
+                updates[`${id}/tabs/megasena`] = true;
+                hubProfiles[id].tabs = { ...(p.tabs || {}), megasena: true };
+            });
+            try {
+                await db.ref('hub_perfis').update(updates);
+                renderMasterProfilesList();
+                applyProfileTabPermissions(false);
+                showModernAlert("Aba Liberada", "A aba Mega-Sena foi ativada em todos os perfis.");
+            } catch (e) {
+                showModernAlert("Aviso", "Não foi possível atualizar todos os perfis no Firebase.", "erro");
+            }
+        }
+
         function renderMasterProfilesList() {
             const list = document.getElementById('masterProfilesList');
             list.innerHTML = Object.entries(hubProfiles).map(([id, p]) => {
-                const count = ALL_TABS.filter(t => p.isMaster || (p.tabs && p.tabs[t.id])).length;
+                const count = ALL_TABS.filter(t => p.isMaster || (p.tabs && p.tabs[t.id] === true)).length;
                 return `
                     <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3 flex items-center justify-between gap-2">
                         <div>
@@ -1641,7 +1664,7 @@
 
             document.getElementById('editProfileTabsList').innerHTML = ALL_TABS.map(t => {
                 const checked = isEdit
-                    ? (hubProfiles[id].isMaster || Boolean(hubProfiles[id].tabs && hubProfiles[id].tabs[t.id]))
+                    ? (hubProfiles[id].isMaster || Boolean(hubProfiles[id].tabs && hubProfiles[id].tabs[t.id] === true))
                     : true;
                 return `
                     <label class="flex items-center justify-between bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 cursor-pointer">
@@ -1676,6 +1699,7 @@
             document.querySelectorAll('#editProfileTabsList input[type="checkbox"]').forEach(cb => {
                 tabs[cb.dataset.tabId] = cb.checked;
             });
+            if (isMaster) tabs.megasena = true;
             await db.ref(`hub_perfis/${id}`).set({ nome, senha, isMaster, tabs });
             closeProfileEditor();
             showModernAlert("Perfil Salvo", `As permissões de ${nome} foram atualizadas.`);
@@ -1724,6 +1748,9 @@
                 const isHidden = btn.classList.contains('hidden');
                 btn.className = (t.id === tab ? activeStyle : inactiveStyle) + (isHidden ? ' hidden' : '');
             });
+
+            const activeBtn = document.getElementById(ALL_TABS.find(t => t.id === tab)?.btnId || '');
+            activeBtn?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
 
             if (tab === 'inicio') { document.getElementById('viewInicio').classList.remove('hidden'); renderInicio(); }
             else if (tab === 'atalhos') { document.getElementById('viewAtalhos').classList.remove('hidden'); renderEntregas(); }
