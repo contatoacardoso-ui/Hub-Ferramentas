@@ -26,6 +26,13 @@
         input[type="text"]::placeholder, textarea::placeholder {
             text-transform: none;
         }
+        @keyframes megaPop {
+            from { transform: scale(0.75); opacity: 0.4; }
+            to { transform: scale(1); opacity: 1; }
+        }
+        .mega-ball-pop {
+            animation: megaPop 0.22s ease-out;
+        }
         @media print {
             body { background: white !important; color: black !important; }
             .no-print { display: none !important; }
@@ -145,6 +152,9 @@
                     </button>
                     <button onclick="switchTab('compras')" id="tabComprasBtn" class="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition cursor-pointer bg-slate-900 text-slate-400 hover:text-slate-200 border border-slate-800 shrink-0">
                         <i class="fa-solid fa-cart-shopping"></i> Compras
+                    </button>
+                    <button onclick="switchTab('megasena')" id="tabMegaSenaBtn" class="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition cursor-pointer bg-slate-900 text-slate-400 hover:text-slate-200 border border-slate-800 shrink-0">
+                        <i class="fa-solid fa-clover"></i> Mega-Sena
                     </button>
                 </div>
             </main>
@@ -317,7 +327,7 @@
                                     <div id="graficoMesAnterior" class="space-y-2"></div>
                                 </div>
                                 <div class="space-y-3 pt-3 border-t border-slate-900">
-                                    <h4 class="text-xs font-bold uppercase tracking-wider text-cyan-400 flex items-center gap-1.5">
+                                    <h4 id="tituloGraficoAnoAAno" class="text-xs font-bold uppercase tracking-wider text-cyan-400 flex items-center gap-1.5">
                                         <i class="fa-solid fa-calendar-check"></i> Histórico Anual
                                     </h4>
                                     <div id="graficoAnoAAno" class="space-y-2"></div>
@@ -426,6 +436,69 @@
                     <i class="fa-solid fa-basket-shopping text-4xl text-slate-600 mb-3"></i>
                     <p class="text-slate-400 text-sm">Sua lista de compras está vazia.</p>
                     <p class="text-slate-600 text-xs mt-1">Clique em "Novo Produto" acima para adicionar itens.</p>
+                </div>
+            </div>
+
+            <!-- ABA 5: MEGA-SENA -->
+            <div id="viewMegaSena" class="hidden space-y-6">
+                <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-4">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-4">
+                        <div>
+                            <h2 class="text-lg font-bold text-slate-100 flex items-center gap-2">
+                                <i class="fa-solid fa-clover text-emerald-400"></i> Gerador Mega-Sena — Unificado
+                            </h2>
+                            <p class="text-xs text-slate-400 mt-0.5">Top 6, Ampliado, Atrasadas, Faixas, Par/Ímpar, Soma e Sem Sequência</p>
+                        </div>
+                        <div class="flex items-center gap-2 shrink-0" id="megaQtyGroup">
+                            <span class="text-xs text-slate-400 font-medium mr-1">Dezenas:</span>
+                            <button type="button" data-qty="6" onclick="setMegaQty(6)" class="mega-qty-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer bg-indigo-600 text-white border-indigo-500 shadow-md shadow-indigo-600/20">6</button>
+                            <button type="button" data-qty="7" onclick="setMegaQty(7)" class="mega-qty-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-700">7</button>
+                            <button type="button" data-qty="8" onclick="setMegaQty(8)" class="mega-qty-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-700">8</button>
+                        </div>
+                    </div>
+
+                    <button type="button" id="megaDrawBtn" onclick="handleMegaDraw()" class="w-full bg-indigo-600 hover:bg-indigo-500 active:scale-[0.99] text-white font-semibold rounded-xl py-3 text-sm shadow-lg shadow-indigo-600/25 transition cursor-pointer flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-shuffle"></i> Sortear Agora
+                    </button>
+
+                    <div id="megaStatusEl" class="text-xs text-slate-400 text-center min-h-[1.2em]">Pronto para sortear.</div>
+
+                    <div id="megaBallsEl" class="flex flex-wrap gap-3 justify-center items-center min-h-[92px] py-2"></div>
+
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2">
+                        <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3 text-center">
+                            <div class="text-[11px] text-slate-400">Pares / Ímpares</div>
+                            <div id="megaParity" class="text-sm font-bold text-slate-100 mt-0.5">-</div>
+                        </div>
+                        <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3 text-center">
+                            <div class="text-[11px] text-slate-400">Soma Total</div>
+                            <div id="megaSum" class="text-sm font-bold text-emerald-400 mt-0.5">-</div>
+                        </div>
+                        <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3 text-center">
+                            <div class="text-[11px] text-slate-400">Faixas Distintas</div>
+                            <div id="megaDecades" class="text-sm font-bold text-cyan-300 mt-0.5">-</div>
+                        </div>
+                        <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3 text-center">
+                            <div class="text-[11px] text-slate-400">Sequência Máx.</div>
+                            <div id="megaSeq" class="text-sm font-bold text-indigo-300 mt-0.5">-</div>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center gap-2.5 pt-1">
+                        <button type="button" onclick="copyMegaDraw()" class="flex-1 bg-slate-950 border border-slate-800 hover:border-slate-700 text-slate-200 font-medium rounded-xl py-2.5 text-xs transition cursor-pointer flex items-center justify-center gap-1.5">
+                            <i class="fa-regular fa-copy text-indigo-400"></i> Copiar Números
+                        </button>
+                        <button type="button" onclick="clearMegaHistory()" class="flex-1 bg-slate-950 border border-slate-800 hover:border-rose-500/40 text-slate-300 hover:text-rose-400 font-medium rounded-xl py-2.5 text-xs transition cursor-pointer flex items-center justify-center gap-1.5">
+                            <i class="fa-solid fa-trash-can"></i> Limpar Histórico
+                        </button>
+                    </div>
+                </div>
+
+                <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-3">
+                    <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-2">
+                        <i class="fa-solid fa-clock-rotate-left text-indigo-400"></i> Últimos Sorteios
+                    </h3>
+                    <div id="megaHistoryEl" class="space-y-2"></div>
                 </div>
             </div>
 
@@ -1009,7 +1082,8 @@
                         atalhos: 'viewAtalhos',
                         remedio: 'viewRemedio',
                         lembretes: 'viewLembretes',
-                        compras: 'viewCompras'
+                        compras: 'viewCompras',
+                        megasena: 'viewMegaSena'
                     };
                     if (viewMap[savedTab]) {
                         document.getElementById(viewMap[savedTab])?.classList.remove('hidden');
@@ -1132,7 +1206,7 @@
             const manifestObj = {
                 name: 'Hub de Ferramentas',
                 short_name: 'Hub',
-                description: 'Central de entregas, remédios, agenda e compras.',
+                description: 'Central de entregas, remédios, agenda, compras e Mega-Sena.',
                 start_url: urlLimpa,
                 scope: scopeUrl,
                 display: 'standalone',
@@ -1223,7 +1297,8 @@
                 { id: "_gvhf6tsj2", data: "2026-10-30", qtd: 79 }, { id: "_gffj6te02", data: "2026-10-29", qtd: 81 }
             ],
             valorEntrega: 2.4,
-            compras: []
+            compras: [],
+            megaSenaHistory: []
         };
 
         const ALL_TABS = [
@@ -1231,7 +1306,8 @@
             { id: 'atalhos', label: 'Entregas', btnId: 'tabAtalhosBtn', icon: 'fa-motorcycle' },
             { id: 'remedio', label: 'Remédios', btnId: 'tabRemedioBtn', icon: 'fa-pills' },
             { id: 'lembretes', label: 'Agenda', btnId: 'tabLembretesBtn', icon: 'fa-note-sticky' },
-            { id: 'compras', label: 'Compras', btnId: 'tabComprasBtn', icon: 'fa-cart-shopping' }
+            { id: 'compras', label: 'Compras', btnId: 'tabComprasBtn', icon: 'fa-cart-shopping' },
+            { id: 'megasena', label: 'Mega-Sena', btnId: 'tabMegaSenaBtn', icon: 'fa-clover' }
         ];
 
         const OPCOES_REPETICAO = [
@@ -1253,6 +1329,7 @@
         let links = [...SEED_DATA.meiLinks];
         let remedios = [...SEED_DATA.remedios];
         let lembretes = [...SEED_DATA.lembretes];
+        let megaSenaHistory = [...SEED_DATA.megaSenaHistory];
 
         // ================= POP-UP MODERNO DE SELEÇÃO =================
         function openSelectPopup(title, options, currentValue, onSelect) {
@@ -1325,6 +1402,7 @@
             renderLembretes();
             renderEntregas();
             renderCompras();
+            renderMegaHistory();
             applyProfileTabPermissions(false);
         }
 
@@ -1336,7 +1414,7 @@
                         nome: 'ALEXANDRE',
                         senha: '1234',
                         isMaster: true,
-                        tabs: { inicio: true, atalhos: true, remedio: true, lembretes: true, compras: true }
+                        tabs: { inicio: true, atalhos: true, remedio: true, lembretes: true, compras: true, megasena: true }
                     }
                 };
                 db.ref('hub_perfis').set(defaultProfiles);
@@ -1376,6 +1454,7 @@
             lembretes = Array.isArray(val.lembretes) ? val.lembretes : [];
             registrosEntregas = Array.isArray(val.entregas) ? val.entregas : [];
             compras = Array.isArray(val.compras) ? val.compras : [];
+            megaSenaHistory = Array.isArray(val.megaSenaHistory) ? val.megaSenaHistory : [];
             valorUnitarioEntrega = typeof val.valorEntrega === 'number' ? val.valorEntrega : 2.4;
 
             if (currentProfile) {
@@ -1384,6 +1463,7 @@
                 renderLembretes();
                 renderEntregas();
                 renderCompras();
+                renderMegaHistory();
                 renderInicio();
             }
         });
@@ -1395,7 +1475,8 @@
                 lembretes: lembretes,
                 entregas: registrosEntregas,
                 valorEntrega: valorUnitarioEntrega,
-                compras: compras
+                compras: compras,
+                megaSenaHistory: megaSenaHistory
             });
         }
 
@@ -1486,7 +1567,7 @@
 
             const noTabs = document.getElementById('noTabsAvailable');
             if (allowed.length === 0) {
-                ['viewInicio','viewAtalhos','viewRemedio','viewLembretes','viewCompras'].forEach(id => document.getElementById(id).classList.add('hidden'));
+                ['viewInicio','viewAtalhos','viewRemedio','viewLembretes','viewCompras','viewMegaSena'].forEach(id => document.getElementById(id).classList.add('hidden'));
                 noTabs.classList.remove('hidden');
                 return;
             }
@@ -1613,7 +1694,7 @@
             if (currentProfile && currentProfile.tabs && !currentProfile.tabs[tab]) return;
             try { localStorage.setItem('active_tab', tab); } catch(e) {}
 
-            ['viewInicio','viewAtalhos','viewRemedio','viewLembretes','viewCompras'].forEach(id => {
+            ['viewInicio','viewAtalhos','viewRemedio','viewLembretes','viewCompras','viewMegaSena'].forEach(id => {
                 document.getElementById(id)?.classList.add('hidden');
             });
 
@@ -1632,6 +1713,196 @@
             else if (tab === 'remedio') { document.getElementById('viewRemedio').classList.remove('hidden'); renderRemedios(); }
             else if (tab === 'lembretes') { document.getElementById('viewLembretes').classList.remove('hidden'); renderLembretes(); }
             else if (tab === 'compras') { document.getElementById('viewCompras').classList.remove('hidden'); renderCompras(); }
+            else if (tab === 'megasena') {
+                document.getElementById('viewMegaSena').classList.remove('hidden');
+                renderMegaHistory();
+                if (!megaLastDraw.length) handleMegaDraw();
+            }
+        }
+
+        // ================= MEGA-SENA UNIFICADO =================
+        const MEGA_TOP6 = new Set([5, 10, 27, 32, 37, 53]);
+        const MEGA_AMPLIADO = new Set([5, 10, 27, 32, 33, 37, 42, 53]);
+        const MEGA_ATRASADAS = new Set([34, 41]);
+        const MEGA_SUM_RANGES = { 6: [140, 220], 7: [165, 255], 8: [190, 290] };
+        const MEGA_PESOS = Array.from({ length: 60 }, (_, idx) => {
+            const n = idx + 1;
+            let peso = 1.0;
+            if (MEGA_TOP6.has(n)) peso += 2.6;
+            else if (MEGA_AMPLIADO.has(n)) peso += 1.5;
+            if (MEGA_ATRASADAS.has(n)) peso += 1.8;
+            return peso;
+        });
+
+        let megaQty = 6;
+        let megaLastDraw = [];
+
+        function setMegaQty(q) {
+            megaQty = Number(q) || 6;
+            document.querySelectorAll('#megaQtyGroup .mega-qty-btn').forEach(btn => {
+                const active = Number(btn.dataset.qty) === megaQty;
+                btn.className = active
+                    ? "mega-qty-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer bg-indigo-600 text-white border-indigo-500 shadow-md shadow-indigo-600/20"
+                    : "mega-qty-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-700";
+            });
+        }
+
+        function pickWeightedWithoutReplacement(count) {
+            const pool = Array.from({ length: 60 }, (_, i) => i + 1);
+            const weights = MEGA_PESOS.slice();
+            const chosen = [];
+
+            for (let k = 0; k < count; k++) {
+                const total = weights.reduce((a, b) => a + b, 0);
+                let r = Math.random() * total;
+                let pickedIdx = pool.length - 1;
+                for (let i = 0; i < pool.length; i++) {
+                    r -= weights[i];
+                    if (r <= 0) { pickedIdx = i; break; }
+                }
+                chosen.push(pool[pickedIdx]);
+                pool.splice(pickedIdx, 1);
+                weights.splice(pickedIdx, 1);
+            }
+            return chosen.sort((a, b) => a - b);
+        }
+
+        function analyzeMega(nums) {
+            const evens = nums.filter(n => n % 2 === 0).length;
+            const odds = nums.length - evens;
+            const sum = nums.reduce((a, b) => a + b, 0);
+
+            const decadeCounts = {};
+            for (const n of nums) {
+                const dec = Math.floor((n - 1) / 10);
+                decadeCounts[dec] = (decadeCounts[dec] || 0) + 1;
+            }
+            const maxPerDecade = Math.max(...Object.values(decadeCounts));
+            const distinctDecades = Object.keys(decadeCounts).length;
+
+            let maxSeq = 1, curr = 1;
+            for (let i = 1; i < nums.length; i++) {
+                if (nums[i] === nums[i - 1] + 1) { curr++; if (curr > maxSeq) maxSeq = curr; }
+                else curr = 1;
+            }
+
+            const [minSum, maxSum] = MEGA_SUM_RANGES[nums.length] || [140, 220];
+            const parityOk = Math.abs(evens - odds) <= (nums.length % 2 === 0 ? 2 : 3);
+            const sumOk = sum >= minSum && sum <= maxSum;
+            const decadeOk = maxPerDecade <= 2 && distinctDecades >= Math.min(4, nums.length);
+            const seqOk = maxSeq < 3;
+
+            return { evens, odds, sum, distinctDecades, maxSeq, allOk: parityOk && sumOk && decadeOk && seqOk };
+        }
+
+        function generateMegaUnified(count) {
+            let candidate = [], stats = null;
+            for (let attempt = 0; attempt < 600; attempt++) {
+                candidate = pickWeightedWithoutReplacement(count);
+                stats = analyzeMega(candidate);
+                if (stats.allOk) return { nums: candidate, stats, exact: true, attempts: attempt + 1 };
+            }
+            return { nums: candidate, stats, exact: false, attempts: 600 };
+        }
+
+        function megaTagFor(n) {
+            if (MEGA_ATRASADAS.has(n)) return { text: "Atrasada", cls: "bg-amber-500/15 text-amber-300 border border-amber-500/30" };
+            if (MEGA_TOP6.has(n)) return { text: "Top 6", cls: "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30" };
+            if (MEGA_AMPLIADO.has(n)) return { text: "Ampliado", cls: "bg-indigo-500/15 text-indigo-300 border border-indigo-500/30" };
+            return { text: "Aleatório", cls: "bg-slate-800 text-slate-300 border border-slate-700" };
+        }
+
+        function fmtMega(n) { return String(n).padStart(2, "0"); }
+
+        function renderMegaBalls(nums) {
+            const container = document.getElementById("megaBallsEl");
+            if (!container) return;
+            container.innerHTML = "";
+            nums.forEach(n => {
+                const wrap = document.createElement("div");
+                wrap.className = "flex flex-col items-center gap-1.5";
+
+                const ball = document.createElement("div");
+                ball.className = "w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-gradient-to-br from-indigo-500 to-cyan-500 text-white font-extrabold text-base sm:text-lg flex items-center justify-center shadow-lg shadow-indigo-600/25 mega-ball-pop";
+                ball.textContent = fmtMega(n);
+
+                const info = megaTagFor(n);
+                const tag = document.createElement("span");
+                tag.className = `text-[10px] px-2 py-0.5 rounded-full font-semibold whitespace-nowrap ${info.cls}`;
+                tag.textContent = info.text;
+
+                wrap.appendChild(ball);
+                wrap.appendChild(tag);
+                container.appendChild(wrap);
+            });
+        }
+
+        function renderMegaMetrics(stats) {
+            document.getElementById("megaParity").textContent = `${stats.evens}P / ${stats.odds}I`;
+            document.getElementById("megaSum").textContent = stats.sum;
+            document.getElementById("megaDecades").textContent = stats.distinctDecades;
+            document.getElementById("megaSeq").textContent = stats.maxSeq === 1 ? "Nenhuma" : `${stats.maxSeq} seguidos`;
+        }
+
+        function renderMegaHistory() {
+            const el = document.getElementById("megaHistoryEl");
+            if (!el) return;
+            if (!Array.isArray(megaSenaHistory) || !megaSenaHistory.length) {
+                el.innerHTML = '<div class="text-xs text-slate-500 text-center py-4 border border-dashed border-slate-800 rounded-xl">Nenhum sorteio salvo ainda.</div>';
+                return;
+            }
+            el.innerHTML = megaSenaHistory.slice(0, 15).map(entry => {
+                const nums = Array.isArray(entry.nums) ? entry.nums.map(fmtMega).join(" - ") : "";
+                return `
+                    <div class="flex items-center justify-between gap-2 px-3.5 py-2.5 bg-slate-950/80 border border-slate-800 rounded-xl text-xs">
+                        <strong class="text-slate-100 tracking-wide">${nums}</strong>
+                        <span class="text-slate-500 shrink-0">${entry.time || ""}</span>
+                    </div>
+                `;
+            }).join("");
+        }
+
+        function handleMegaDraw() {
+            const { nums, stats, exact, attempts } = generateMegaUnified(megaQty);
+            megaLastDraw = nums;
+            renderMegaBalls(nums);
+            renderMegaMetrics(stats);
+
+            const now = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+            megaSenaHistory.unshift({ nums, time: now });
+            megaSenaHistory = megaSenaHistory.slice(0, 15);
+            syncDataToFirebase();
+            renderMegaHistory();
+
+            const statusEl = document.getElementById("megaStatusEl");
+            if (statusEl) {
+                statusEl.textContent = exact
+                    ? `Todos os filtros atendidos em ${attempts} tentativa(s).`
+                    : "Sorteio concluído (fallback aplicado após 600 tentativas).";
+            }
+        }
+
+        async function copyMegaDraw() {
+            const statusEl = document.getElementById("megaStatusEl");
+            if (!megaLastDraw.length) {
+                if (statusEl) statusEl.textContent = "Sorteie uma sequência primeiro.";
+                return;
+            }
+            const text = megaLastDraw.map(fmtMega).join(" - ");
+            try {
+                await navigator.clipboard.writeText(text);
+                if (statusEl) statusEl.textContent = "Copiado: " + text;
+            } catch (_) {
+                if (statusEl) statusEl.textContent = "Sequência: " + text;
+            }
+        }
+
+        function clearMegaHistory() {
+            megaSenaHistory = [];
+            syncDataToFirebase();
+            renderMegaHistory();
+            const statusEl = document.getElementById("megaStatusEl");
+            if (statusEl) statusEl.textContent = "Histórico limpo.";
         }
 
         // ---- COMPRAS ----
@@ -2534,7 +2805,7 @@
         function confirmarEfetuarDownload() {
             let nome = document.getElementById('inputNomeBackup').value.trim() || 'hub_ferramentas_backup.json';
             if (!nome.endsWith('.json')) nome += '.json';
-            const blob = new Blob([JSON.stringify({ meiLinks: links, remedios, lembretes, entregas: registrosEntregas, valorEntrega: valorUnitarioEntrega, compras }, null, 2)], { type: 'application/json' });
+            const blob = new Blob([JSON.stringify({ meiLinks: links, remedios, lembretes, entregas: registrosEntregas, valorEntrega: valorUnitarioEntrega, compras, megaSenaHistory }, null, 2)], { type: 'application/json' });
             const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome; a.click();
             closeExportModal();
             showModernAlert("Backup Salvo", "O arquivo JSON foi baixado com sucesso!");
@@ -2550,9 +2821,10 @@
                     if (Array.isArray(d.lembretes)) lembretes = d.lembretes;
                     if (Array.isArray(d.entregas)) registrosEntregas = d.entregas;
                     if (Array.isArray(d.compras)) compras = d.compras;
+                    if (Array.isArray(d.megaSenaHistory)) megaSenaHistory = d.megaSenaHistory;
                     if (typeof d.valorEntrega === 'number') valorUnitarioEntrega = d.valorEntrega;
                     syncDataToFirebase();
-                    renderLinks(); renderRemedios(); renderLembretes(); renderEntregas(); renderCompras();
+                    renderLinks(); renderRemedios(); renderLembretes(); renderEntregas(); renderCompras(); renderMegaHistory();
                     closeSettingsModal();
                     showModernAlert("Restauração Concluída", "O backup foi importado e salvo no Firebase!");
                 } catch (err) {
