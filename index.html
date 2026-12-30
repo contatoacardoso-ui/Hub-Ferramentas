@@ -1331,7 +1331,7 @@
         let lembretes = [...SEED_DATA.lembretes];
         let megaSenaHistory = [...SEED_DATA.megaSenaHistory];
 
-        // ================= POP-UP MODERNO DE SELEÇÃO =================
+        // ================= POP-UP MODERNO DE SELEÇÃO (Login e Agenda) =================
         function openSelectPopup(title, options, currentValue, onSelect) {
             document.getElementById('selectPopupTitle').innerHTML = `<i class="fa-solid fa-list text-indigo-400"></i> ${title}`;
             const list = document.getElementById('selectPopupList');
@@ -1558,9 +1558,17 @@
 
         function applyProfileTabPermissions(forceFirst = false) {
             const allowed = [];
+            const isMaster = Boolean(currentProfile && currentProfile.isMaster);
+
+            if (isMaster && currentProfile?.tabs?.megasena !== true) {
+                db.ref(`hub_perfis/${currentProfile.id}/tabs/megasena`).set(true).catch(() => {});
+            }
+
             ALL_TABS.forEach(t => {
                 const btn = document.getElementById(t.btnId);
-                const isAllowed = currentProfile && currentProfile.tabs && Boolean(currentProfile.tabs[t.id]);
+                const isAllowed = Boolean(
+                    currentProfile && (isMaster || (currentProfile.tabs && currentProfile.tabs[t.id]))
+                );
                 if (btn) btn.classList.toggle('hidden', !isAllowed);
                 if (isAllowed) allowed.push(t.id);
             });
@@ -1599,7 +1607,7 @@
         function renderMasterProfilesList() {
             const list = document.getElementById('masterProfilesList');
             list.innerHTML = Object.entries(hubProfiles).map(([id, p]) => {
-                const count = ALL_TABS.filter(t => p.tabs && p.tabs[t.id]).length;
+                const count = ALL_TABS.filter(t => p.isMaster || (p.tabs && p.tabs[t.id])).length;
                 return `
                     <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3 flex items-center justify-between gap-2">
                         <div>
@@ -1626,7 +1634,9 @@
             document.getElementById('editProfilePass').value = isEdit ? hubProfiles[id].senha : '';
 
             document.getElementById('editProfileTabsList').innerHTML = ALL_TABS.map(t => {
-                const checked = isEdit ? Boolean(hubProfiles[id].tabs && hubProfiles[id].tabs[t.id]) : true;
+                const checked = isEdit
+                    ? (hubProfiles[id].isMaster || Boolean(hubProfiles[id].tabs && hubProfiles[id].tabs[t.id]))
+                    : true;
                 return `
                     <label class="flex items-center justify-between bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 cursor-pointer">
                         <span class="text-xs text-slate-200 flex items-center gap-2">
@@ -1691,7 +1701,8 @@
         }
 
         function switchTab(tab) {
-            if (currentProfile && currentProfile.tabs && !currentProfile.tabs[tab]) return;
+            const isMaster = Boolean(currentProfile && currentProfile.isMaster);
+            if (currentProfile && !isMaster && currentProfile.tabs && !currentProfile.tabs[tab]) return;
             try { localStorage.setItem('active_tab', tab); } catch(e) {}
 
             ['viewInicio','viewAtalhos','viewRemedio','viewLembretes','viewCompras','viewMegaSena'].forEach(id => {
