@@ -1082,8 +1082,7 @@
                         atalhos: 'viewAtalhos',
                         remedio: 'viewRemedio',
                         lembretes: 'viewLembretes',
-                        compras: 'viewCompras',
-                        megasena: 'viewMegaSena'
+                        compras: 'viewCompras'
                     };
                     if (viewMap[savedTab]) {
                         document.getElementById(viewMap[savedTab])?.classList.remove('hidden');
@@ -1320,6 +1319,7 @@
             { value: 'anual', label: 'Uma vez ao ano', icon: 'fa-cake-candles' }
         ];
 
+        // Variáveis globais de estado (incluindo Mega-Sena)
         let hubProfiles = {};
         let currentProfile = null;
 
@@ -1330,6 +1330,8 @@
         let remedios = [...SEED_DATA.remedios];
         let lembretes = [...SEED_DATA.lembretes];
         let megaSenaHistory = [...SEED_DATA.megaSenaHistory];
+        let megaQty = 6;
+        let megaLastDraw = [];
 
         // ================= POP-UP MODERNO DE SELEÇÃO (Login e Agenda) =================
         function openSelectPopup(title, options, currentValue, onSelect) {
@@ -1478,6 +1480,10 @@
                 compras: compras,
                 megaSenaHistory: megaSenaHistory
             });
+        }
+
+        function syncMegaHistoryToFirebase() {
+            db.ref('hub_dados/megaSenaHistory').set(megaSenaHistory).catch(() => {});
         }
 
         function renderLoginProfiles() {
@@ -1745,9 +1751,6 @@
             return peso;
         });
 
-        let megaQty = 6;
-        let megaLastDraw = [];
-
         function setMegaQty(q) {
             megaQty = Number(q) || 6;
             document.querySelectorAll('#megaQtyGroup .mega-qty-btn').forEach(btn => {
@@ -1882,7 +1885,7 @@
             const now = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
             megaSenaHistory.unshift({ nums, time: now });
             megaSenaHistory = megaSenaHistory.slice(0, 15);
-            syncDataToFirebase();
+            syncMegaHistoryToFirebase();
             renderMegaHistory();
 
             const statusEl = document.getElementById("megaStatusEl");
@@ -1910,7 +1913,7 @@
 
         function clearMegaHistory() {
             megaSenaHistory = [];
-            syncDataToFirebase();
+            syncMegaHistoryToFirebase();
             renderMegaHistory();
             const statusEl = document.getElementById("megaStatusEl");
             if (statusEl) statusEl.textContent = "Histórico limpo.";
