@@ -640,22 +640,21 @@
                     </div>
                     <div>
                         <label class="block text-xs font-medium text-slate-400 mb-1">Tipo do Código</label>
-                        <select id="dispensaTipo" onchange="onDispensaTipoChange()" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-slate-100">
-                            <option value="UNICO">ITEM ÚNICO</option>
-                            <option value="PACOTE">PACOTE / FARDO</option>
-                        </select>
+                        <button type="button" onclick="openDispensaTipoPopup()" class="w-full bg-slate-950 border border-slate-800 hover:border-indigo-500/60 rounded-xl px-3 py-2 text-left text-sm text-slate-100 flex items-center justify-between transition cursor-pointer">
+                            <span id="txtDispensaTipoSelecionado" class="truncate">ITEM ÚNICO</span>
+                            <i class="fa-solid fa-chevron-down text-xs text-indigo-400 ml-2 shrink-0"></i>
+                        </button>
+                        <input type="hidden" id="dispensaTipo" value="UNICO">
                     </div>
                 </div>
                 <div class="grid grid-cols-2 gap-3">
                     <div>
                         <label class="block text-xs font-medium text-slate-400 mb-1">Unidade</label>
-                        <select id="dispensaUnidade" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-slate-100">
-                            <option value="UN">UN</option>
-                            <option value="ROLOS">ROLOS</option>
-                            <option value="PCT">PCT</option>
-                            <option value="KG">KG</option>
-                            <option value="L">L</option>
-                        </select>
+                        <button type="button" onclick="openDispensaUnidadePopup()" class="w-full bg-slate-950 border border-slate-800 hover:border-indigo-500/60 rounded-xl px-3 py-2 text-left text-sm text-slate-100 flex items-center justify-between transition cursor-pointer">
+                            <span id="txtDispensaUnidadeSelecionada" class="truncate">UN</span>
+                            <i class="fa-solid fa-chevron-down text-xs text-indigo-400 ml-2 shrink-0"></i>
+                        </button>
+                        <input type="hidden" id="dispensaUnidade" value="UN">
                     </div>
                     <div>
                         <label class="block text-xs font-medium text-slate-400 mb-1">Qtd por Leitura</label>
@@ -1231,7 +1230,7 @@
         </div>
     </div>
 
-    <!-- MODAL POP-UP MODERNO DE SELEÇÃO (Login e Agenda) -->
+    <!-- MODAL POP-UP MODERNO DE SELEÇÃO (Login, Agenda e Dispensa) -->
     <div id="selectPopupModal" class="fixed inset-0 bg-slate-950/85 backdrop-blur-md z-60 flex items-center justify-center p-4 hidden opacity-0 transition-opacity duration-300">
         <div id="selectPopupContent" class="bg-slate-900 border border-slate-800 rounded-2xl p-5 max-w-xs w-full shadow-2xl scale-95 transition-transform duration-300 space-y-4">
             <div class="flex items-center justify-between pb-3 border-b border-slate-800">
@@ -1489,6 +1488,19 @@
             { value: 'anual', label: 'Uma vez ao ano', icon: 'fa-cake-candles' }
         ];
 
+        const OPCOES_DISPENSA_TIPO = [
+            { value: 'UNICO', label: 'ITEM ÚNICO', icon: 'fa-box' },
+            { value: 'PACOTE', label: 'PACOTE / FARDO', icon: 'fa-boxes-stacked' }
+        ];
+
+        const OPCOES_DISPENSA_UNIDADE = [
+            { value: 'UN', label: 'UN', icon: 'fa-cube' },
+            { value: 'ROLOS', label: 'ROLOS', icon: 'fa-scroll' },
+            { value: 'PCT', label: 'PCT', icon: 'fa-box-open' },
+            { value: 'KG', label: 'KG', icon: 'fa-weight-scale' },
+            { value: 'L', label: 'L', icon: 'fa-bottle-water' }
+        ];
+
         // Variáveis globais de estado
         let hubProfiles = {};
         let currentProfile = null;
@@ -1505,6 +1517,9 @@
         let zxingReader = null;
         let lastScannedCode = '';
         let lastScannedAt = 0;
+        let candidateCode = '';
+        let candidateCount = 0;
+        let candidateTime = 0;
 
         let valorUnitarioEntrega = SEED_DATA.valorEntrega;
         let registrosEntregas = [...SEED_DATA.entregas];
@@ -1515,7 +1530,7 @@
         let megaQty = 6;
         let megaLastDraw = [];
 
-        // ================= POP-UP MODERNO DE SELEÇÃO (Login e Agenda) =================
+        // ================= POP-UP MODERNO DE SELEÇÃO (Login, Agenda e Dispensa) =================
         function openSelectPopup(title, options, currentValue, onSelect) {
             document.getElementById('selectPopupTitle').innerHTML = `<i class="fa-solid fa-list text-indigo-400"></i> ${title}`;
             const list = document.getElementById('selectPopupList');
@@ -1727,6 +1742,33 @@
             openSelectPopup('Repetição', OPCOES_REPETICAO, hidden.value, (opt) => {
                 hidden.value = opt.value;
                 label.textContent = opt.label;
+            });
+        }
+
+        function setDispensaTipoUI(val) {
+            const opt = OPCOES_DISPENSA_TIPO.find(o => o.value === val) || OPCOES_DISPENSA_TIPO[0];
+            document.getElementById('dispensaTipo').value = opt.value;
+            document.getElementById('txtDispensaTipoSelecionado').textContent = opt.label;
+        }
+
+        function openDispensaTipoPopup() {
+            const hidden = document.getElementById('dispensaTipo');
+            openSelectPopup('Tipo do Código', OPCOES_DISPENSA_TIPO, hidden.value, (opt) => {
+                setDispensaTipoUI(opt.value);
+                onDispensaTipoChange();
+            });
+        }
+
+        function setDispensaUnidadeUI(val) {
+            const opt = OPCOES_DISPENSA_UNIDADE.find(o => o.value === val) || OPCOES_DISPENSA_UNIDADE[0];
+            document.getElementById('dispensaUnidade').value = opt.value;
+            document.getElementById('txtDispensaUnidadeSelecionada').textContent = opt.label;
+        }
+
+        function openDispensaUnidadePopup() {
+            const hidden = document.getElementById('dispensaUnidade');
+            openSelectPopup('Unidade', OPCOES_DISPENSA_UNIDADE, hidden.value, (opt) => {
+                setDispensaUnidadeUI(opt.value);
             });
         }
 
@@ -1989,6 +2031,53 @@
             return null;
         }
 
+        function isValidGtinChecksum(raw) {
+            const digits = String(raw || '').replace(/\D/g, '');
+            if (![8, 12, 13, 14].includes(digits.length)) return false;
+            let sum = 0;
+            const len = digits.length;
+            for (let i = 0; i < len - 1; i++) {
+                const num = parseInt(digits[i], 10);
+                const weight = ((len - 2 - i) % 2 === 0) ? 3 : 1;
+                sum += num * weight;
+            }
+            const check = (10 - (sum % 10)) % 10;
+            return check === parseInt(digits[len - 1], 10);
+        }
+
+        function handleBarcodeCandidate(rawValue, formatLabel, statusEl) {
+            const code = String(rawValue || '').replace(/\D/g, '').trim();
+            if (!code) return false;
+            if (!isValidGtinChecksum(code)) {
+                if (statusEl) statusEl.textContent = `Ignorado (${formatLabel || 'inválido'}): ${code} — aproxime ou melhore o foco`;
+                return false;
+            }
+
+            const now = Date.now();
+            if (candidateCode === code && (now - candidateTime) < 1500) {
+                candidateCount++;
+            } else {
+                candidateCode = code;
+                candidateCount = 1;
+            }
+            candidateTime = now;
+
+            if (statusEl) {
+                statusEl.textContent = `${formatLabel || 'EAN'} • ${code} (${candidateCount}/2)`;
+            }
+
+            if (candidateCount >= 2) {
+                if (code !== lastScannedCode || (now - lastScannedAt) > 1800) {
+                    lastScannedCode = code;
+                    lastScannedAt = now;
+                    candidateCode = '';
+                    candidateCount = 0;
+                    return code;
+                }
+            }
+            return false;
+        }
+
         async function processDispensaBarcode(rawCode) {
             const code = String(rawCode || '').replace(/\s+/g, '').trim();
             if (!code) return;
@@ -2045,10 +2134,9 @@
         function onDispensaTipoChange() {
             const tipo = document.getElementById('dispensaTipo').value;
             const fatorInput = document.getElementById('dispensaFator');
-            const uniSelect = document.getElementById('dispensaUnidade');
             if (tipo === 'PACOTE' && Number(fatorInput.value) <= 1) {
                 fatorInput.value = 12;
-                uniSelect.value = 'ROLOS';
+                setDispensaUnidadeUI('ROLOS');
             } else if (tipo === 'UNICO' && !document.getElementById('dispensaEditId').value) {
                 fatorInput.value = 1;
             }
@@ -2063,8 +2151,8 @@
             document.getElementById('dispensaCodigo').value = (prefill && prefill.codigo) || '';
             document.getElementById('dispensaNome').value = (prefill && prefill.nome) || '';
             document.getElementById('dispensaMarca').value = (prefill && prefill.marca) || '';
-            document.getElementById('dispensaTipo').value = (prefill && prefill.tipo) || 'UNICO';
-            document.getElementById('dispensaUnidade').value = (prefill && prefill.unidade) || 'UN';
+            setDispensaTipoUI((prefill && prefill.tipo) || 'UNICO');
+            setDispensaUnidadeUI((prefill && prefill.unidade) || 'UN');
             document.getElementById('dispensaFator').value = (prefill && prefill.fatorPorLeitura) || 1;
 
             const m = document.getElementById('dispensaItemModal'), c = document.getElementById('dispensaItemContent');
@@ -2248,6 +2336,8 @@
 
         function stopDispensaScanner() {
             dispensaScannerRunning = false;
+            candidateCode = '';
+            candidateCount = 0;
             if (dispensaScannerRaf) { cancelAnimationFrame(dispensaScannerRaf); dispensaScannerRaf = null; }
             if (zxingReader) { try { zxingReader.reset(); } catch (_) {} }
             if (dispensaStream) {
@@ -2270,34 +2360,41 @@
                 return;
             }
 
+            candidateCode = '';
+            candidateCount = 0;
             box.classList.remove('hidden');
             status.textContent = 'Solicitando câmera traseira...';
             lbl.textContent = 'Fechar Câmera';
 
             try {
                 dispensaStream = await navigator.mediaDevices.getUserMedia({
-                    video: { facingMode: { ideal: 'environment' } },
+                    video: {
+                        facingMode: { ideal: 'environment' },
+                        width: { ideal: 1280 },
+                        height: { ideal: 720 }
+                    },
                     audio: false
                 });
                 video.srcObject = dispensaStream;
                 await video.play();
                 dispensaScannerRunning = true;
-                status.textContent = 'Aponte para o código de barras...';
+                status.textContent = 'Aponte para o código de barras (EAN-13 / UPC-A)...';
 
                 if ('BarcodeDetector' in window) {
-                    const detector = new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'code_128', 'upc_a', 'upc_e'] });
+                    const detector = new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e'] });
                     const tick = async () => {
                         if (!dispensaScannerRunning) return;
                         try {
                             const barcodes = await detector.detect(video);
                             if (barcodes && barcodes.length) {
-                                const val = (barcodes[0].rawValue || '').trim();
-                                const now = Date.now();
-                                if (val && (val !== lastScannedCode || now - lastScannedAt > 1800)) {
-                                    lastScannedCode = val;
-                                    lastScannedAt = now;
+                                const confirmed = handleBarcodeCandidate(
+                                    barcodes[0].rawValue,
+                                    (barcodes[0].format || 'EAN').toUpperCase(),
+                                    status
+                                );
+                                if (confirmed) {
                                     stopDispensaScanner();
-                                    await processDispensaBarcode(val);
+                                    await processDispensaBarcode(confirmed);
                                     return;
                                 }
                             }
@@ -2309,13 +2406,11 @@
                     zxingReader = new window.ZXing.BrowserMultiFormatReader();
                     zxingReader.decodeFromStream(dispensaStream, video, async (result) => {
                         if (!dispensaScannerRunning || !result) return;
-                        const val = (result.getText() || '').trim();
-                        const now = Date.now();
-                        if (val && (val !== lastScannedCode || now - lastScannedAt > 1800)) {
-                            lastScannedCode = val;
-                            lastScannedAt = now;
+                        const fmt = result.getBarcodeFormat ? String(result.getBarcodeFormat()) : 'EAN';
+                        const confirmed = handleBarcodeCandidate(result.getText(), fmt, status);
+                        if (confirmed) {
                             stopDispensaScanner();
-                            await processDispensaBarcode(val);
+                            await processDispensaBarcode(confirmed);
                         }
                     });
                 } else {
@@ -3220,75 +3315,74 @@
                     }
                     const est = calcularInfoEstoque(item);
                     const estTexto = est.restante !== null
-                        ? `<span class="${est.precisaComprar ? 'text-rose-400 font-bold' : 'text-emerald-400 font-semibold'}">${est.restante.toFixed(1).replace(/\.0$/,'')} ${est.unidade} (~${est.diasRestantes} ${est.diasRestantes === 1 ? 'dia' : 'dias'})</span>`
-                        : item.sobraComprimidos;
-
-                    html += `<div id="card_remedio_${item.id}" class="bg-slate-950/60 border border-slate-800 rounded-2xl overflow-hidden"><button onclick="toggleSubSecaoRemedio('remedio_content_${pIdx}_${rIdx}','remedio_icon_${pIdx}_${rIdx}')" class="w-full px-4 py-3 flex items-center justify-between bg-slate-950/80 cursor-pointer"><div class="flex items-center gap-3 text-left"><div class="w-8 h-8 rounded-lg bg-indigo-500/10 text-indigo-400 flex items-center justify-center"><i class="fa-solid fa-pills text-xs"></i></div><div><h3 class="text-slate-100 text-sm font-bold">${item.nome} ${item.usoContinuo ? '<span class="text-[10px] bg-indigo-500/15 text-indigo-300 px-1.5 py-0.5 rounded ml-1">Contínuo</span>' : ''}</h3><p class="text-xs text-indigo-400 font-medium">${calcularProximaTomada(item)}</p></div></div><i id="remedio_icon_${pIdx}_${rIdx}" class="fa-solid fa-chevron-down text-slate-400 text-xs transition-transform"></i></button><div id="remedio_content_${pIdx}_${rIdx}" class="hidden p-4 border-t border-slate-800 space-y-4"><div class="space-y-1.5 text-xs text-slate-300 bg-slate-900 p-3 rounded-xl border border-slate-800"><div><strong class="text-slate-400">Posologia:</strong> ${item.instrucaoDose}</div><div><strong class="text-slate-400">Início:</strong> ${di}/${mi}/${ai} às ${item.horaInicio}</div><div><strong class="text-slate-400">Término:</strong> ${terminoTexto}</div><div><strong class="text-slate-400">Estoque restante:</strong> ${estTexto}</div></div><div><div class="text-[11px] uppercase text-slate-400 font-semibold mb-1.5">Doses${item.usoContinuo ? ' (Contínuo)' : ` (${item.totalDoses})`}:</div><div class="flex flex-wrap gap-2 max-h-40 overflow-y-auto">${dosesHtml}</div></div><div class="flex justify-between pt-2 border-t border-slate-800"><button onclick="editRemedio('${item.id}')" class="bg-indigo-600/10 text-indigo-400 border border-indigo-500/30 rounded-xl px-3 py-1.5 text-xs cursor-pointer"><i class="fa-solid fa-pen"></i> Editar</button><button onclick="concluirRemedio('${item.id}')" class="bg-emerald-600/10 text-emerald-400 border border-emerald-500/30 rounded-xl px-3 py-1.5 text-xs cursor-pointer"><i class="fa-solid fa-check"></i> Concluir / Apagar</button></div></div></div>`;
+                        ? `<span class="${est.precisaComprar ? 'text-rose-400 font-bold' : 'text-emerald-400 font-semibold'}">${est.restante.toFixed(1).replace(/\.0$/,'')} ${est.unidade} (~${est.diasRestantes}d)</span>`
+                        : 'Não informado';
+                    html += `<div id="remedio_card_${item.id}" class="bg-slate-950/60 border border-slate-800 rounded-2xl overflow-hidden"><div class="p-4 flex items-center justify-between gap-2"><button onclick="toggleSubSecaoRemedio('remedio_content_${pIdx}_${rIdx}','remedio_icon_${pIdx}_${rIdx}')" class="flex items-center gap-3 flex-1 text-left cursor-pointer"><div class="w-8 h-8 rounded-lg bg-indigo-500/10 text-indigo-400 flex items-center justify-center text-xs"><i class="fa-solid ${item.tipo==='liquido'?'fa-droplet':'fa-pills'}"></i></div><div class="min-w-0"><h4 class="font-bold text-slate-100 text-sm truncate">${item.nome} ${item.usoContinuo ? '<span class="ml-1 text-[10px] bg-indigo-500/20 text-indigo-300 px-2 py-0.5 rounded-full">CONTÍNUO</span>' : ''}</h4><p class="text-[11px] text-cyan-400 font-semibold">${calcularProximaTomada(item)}</p></div></button><div class="flex items-center gap-1.5"><button onclick="editRemedio('${item.id}')" class="w-8 h-8 rounded-lg bg-slate-900 border border-slate-800 text-slate-400 hover:text-indigo-400 cursor-pointer"><i class="fa-solid fa-pen text-xs"></i></button><button onclick="removeRemedio('${item.id}')" class="w-8 h-8 rounded-lg bg-slate-900 border border-slate-800 text-slate-400 hover:text-rose-400 cursor-pointer"><i class="fa-solid fa-trash-can text-xs"></i></button><button onclick="toggleSubSecaoRemedio('remedio_content_${pIdx}_${rIdx}','remedio_icon_${pIdx}_${rIdx}')" class="text-slate-400 p-1 cursor-pointer"><i id="remedio_icon_${pIdx}_${rIdx}" class="fa-solid fa-chevron-down text-xs"></i></button></div></div><div id="remedio_content_${pIdx}_${rIdx}" class="hidden p-4 border-t border-slate-800/80 space-y-3 bg-slate-950/40"><div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs"><div class="bg-slate-900 p-2.5 rounded-xl border border-slate-800"><span class="text-slate-500 block">Dose</span><strong class="text-slate-200">${item.instrucaoDose||''}</strong></div><div class="bg-slate-900 p-2.5 rounded-xl border border-slate-800"><span class="text-slate-500 block">Início</span><strong class="text-slate-200">${di}/${mi}/${ai} às ${item.horaInicio}</strong></div><div class="bg-slate-900 p-2.5 rounded-xl border border-slate-800"><span class="text-slate-500 block">Término</span><strong class="text-slate-200">${terminoTexto}</strong></div><div class="bg-slate-900 p-2.5 rounded-xl border border-slate-800"><span class="text-slate-500 block">Estoque</span>${estTexto}</div></div><div class="flex flex-wrap gap-2">${dosesHtml}</div></div></div>`;
                 });
                 html += '</div>';
-                const div = document.createElement('div');
-                div.className = "bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-lg mb-4";
-                div.innerHTML = `<button onclick="toggleSecaoPaciente('paciente_content_${pIdx}','paciente_icon_${pIdx}')" class="w-full px-5 py-4 flex items-center justify-between bg-slate-900 cursor-pointer"><div class="flex items-center gap-3"><div class="w-9 h-9 rounded-xl bg-cyan-500/10 text-cyan-400 flex items-center justify-center"><i class="fa-solid fa-user-injured text-xs"></i></div><div class="text-left"><h3 class="font-bold text-slate-100 text-sm sm:text-base">${pac}</h3><p class="text-xs text-slate-400">${lista.length} ${lista.length===1?'medicamento':'medicamentos'}</p></div></div><i id="paciente_icon_${pIdx}" class="fa-solid fa-chevron-down text-slate-400 text-sm transition-transform"></i></button><div id="paciente_content_${pIdx}" class="hidden p-4 border-t border-slate-800 bg-slate-950/40">${html}</div>`;
-                cont.appendChild(div);
+                cont.innerHTML += `<div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-lg"><button onclick="toggleSecaoPaciente('paciente_content_${pIdx}','paciente_icon_${pIdx}')" class="w-full px-5 py-4 flex items-center justify-between bg-slate-900 cursor-pointer"><div class="flex items-center gap-3"><div class="w-9 h-9 rounded-xl bg-cyan-500/10 text-cyan-400 flex items-center justify-center"><i class="fa-solid fa-user-injured text-sm"></i></div><div class="text-left"><h3 class="font-bold text-slate-100 text-sm sm:text-base">${pac}</h3><p class="text-xs text-slate-400">${lista.length} ${lista.length===1?'medicamento':'medicamentos'}</p></div></div><i id="paciente_icon_${pIdx}" class="fa-solid fa-chevron-down text-slate-400 text-sm"></i></button><div id="paciente_content_${pIdx}" class="hidden p-4 border-t border-slate-800 bg-slate-950/30">${html}</div></div>`;
             });
         }
-        function abrirRemedioEspecifico(id) {
+        window.abrirRemedioEspecifico = function(id) {
             switchTab('remedio');
             setTimeout(() => {
-                const card = document.getElementById(`card_remedio_${id}`); if (!card) return;
-                const pCont = card.closest('[id^="paciente_content_"]');
-                if (pCont && pCont.classList.contains('hidden')) toggleSecaoPaciente(pCont.id, pCont.id.replace('paciente_content_','paciente_icon_'));
-                const rCont = card.querySelector('[id^="remedio_content_"]');
-                if (rCont && rCont.classList.contains('hidden')) toggleSubSecaoRemedio(rCont.id, rCont.id.replace('remedio_content_','remedio_icon_'));
-                card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                const r = remedios.find(x => x.id === id); if (!r) return;
+                const pac = (r.paciente || 'GERAL').trim();
+                const keys = Object.keys((() => { const g = {}; remedios.forEach(x => g[(x.paciente||'GERAL').trim()]=1); return g; })());
+                const pIdx = keys.indexOf(pac);
+                if (pIdx > -1) {
+                    const pc = document.getElementById(`paciente_content_${pIdx}`);
+                    if (pc && pc.classList.contains('hidden')) toggleSecaoPaciente(`paciente_content_${pIdx}`, `paciente_icon_${pIdx}`);
+                    document.getElementById(`remedio_card_${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
             }, 150);
-        }
+        };
         document.getElementById('remedioForm').addEventListener('submit', (e) => {
             e.preventDefault();
             const nome = document.getElementById('remNome').value.trim().toUpperCase();
-            const paciente = document.getElementById('remPaciente').value.trim().toUpperCase() || 'GERAL';
+            const paciente = document.getElementById('remPaciente').value.trim().toUpperCase();
             const usoContinuo = document.getElementById('remUsoContinuo').checked;
-            const dIni = document.getElementById('remDataInicio').value, hIni = document.getElementById('remHoraInicio').value || '08:00';
+            const dIni = document.getElementById('remDataInicio').value, hIni = document.getElementById('remHoraInicio').value;
             const dose = parseFloat(document.getElementById('remDose').value), horas = parseFloat(document.getElementById('remHoras').value);
-            const cartela = parseFloat(document.getElementById('remCartela').value);
-            const dias = usoContinuo ? 30 : parseInt(document.getElementById('remDias').value);
+            const cart = parseFloat(document.getElementById('remCartela').value);
+            const dias = usoContinuo ? 0 : parseInt(document.getElementById('remDias').value);
             const qtdCompradaRaw = parseInt(document.getElementById('remQtdComprada').value);
-            const qtdComprada = !isNaN(qtdCompradaRaw) && qtdCompradaRaw > 0 ? qtdCompradaRaw : null;
+            const qtdComprada = (!isNaN(qtdCompradaRaw) && qtdCompradaRaw > 0) ? qtdCompradaRaw : null;
 
+            const isLiq = tipoRemedioSelecionado === 'liquido';
+            const un = isLiq ? (document.getElementById('remUnidade').value.trim().toUpperCase() || 'GOTAS') : '';
+            const totalDoses = usoContinuo ? 0 : Math.max(1, Math.ceil((dias * 24) / horas));
             const [a,m,d] = dIni.split('-').map(Number), [hr,mn] = hIni.split(':').map(Number);
-            const iniObj = new Date(a,m-1,d,hr,mn);
-            const totalDoses = usoContinuo ? 999 : Math.max(1, Math.round((dias * 24) / horas));
-            const fimObj = new Date(iniObj.getTime() + totalDoses * horas * 3600000);
+            const start = new Date(a,m-1,d,hr,mn);
+            const end = usoContinuo ? null : new Date(start.getTime() + dias * 86400000);
 
-            const isLiq = tipoRemedioSelecionado === 'liquido', uni = isLiq ? (document.getElementById('remUnidade').value.trim() || 'GOTAS') : 'comprimido';
-            const fator = isLiq && uni.toLowerCase().includes('gota') ? 20 : 1;
-            const totalConsumo = totalDoses * (dose / fator);
-            const numCaixas = qtdComprada || Math.ceil(totalConsumo / cartela);
-            const sobra = (numCaixas * cartela) - totalConsumo;
+            const fator = isLiq && un.toLowerCase().includes('gota') ? 20 : 1;
+            const totNec = usoContinuo ? (qtdComprada ? qtdComprada * cart : cart) : ((totalDoses * dose) / fator);
+            const numCaixas = qtdComprada || Math.max(1, Math.ceil(totNec / cart));
 
             const idx = parseInt(document.getElementById('remedioEditIndex').value);
-            const prev = idx > -1 ? remedios[idx] : null;
+            const prevDoses = idx > -1 ? (remedios[idx].dosesConcluidas || {}) : {};
+            const id = idx > -1 ? remedios[idx].id : ('_' + Math.random().toString(36).substr(2,9));
+
             const obj = {
-                id: prev ? prev.id : ('_' + Math.random().toString(36).substr(2,9)),
-                nome, paciente, tipo: tipoRemedioSelecionado, unidadeMedida: isLiq ? uni.toUpperCase() : '',
+                id, nome, paciente, tipo: tipoRemedioSelecionado, unidadeMedida: un,
                 usoContinuo, qtdComprada,
                 dataInicio: dIni, horaInicio: hIni,
-                dataFim: usoContinuo ? '' : fimObj.toLocaleDateString('en-CA'),
-                horaFim: usoContinuo ? '' : `${String(fimObj.getHours()).padStart(2,'0')}:${String(fimObj.getMinutes()).padStart(2,'0')}`,
-                numCaixas, sobraComprimidos: sobra > 0 ? `Sobram ${sobra.toFixed(1).replace(/\.0$/,'')} ${isLiq?'mL':'comp.'}` : 'Nenhuma sobra (exato)',
-                instrucaoDose: `${dose} ${isLiq?uni:(dose===1?'comprimido':'comprimidos')}, de ${horas} em ${horas} horas`,
-                totalDoses, doseNum: dose, horasNum: horas, cartelaNum: cartela, diasNum: dias,
-                dosesConcluidas: prev ? (prev.dosesConcluidas || {}) : {}
+                dataFim: end ? end.toLocaleDateString('en-CA') : '',
+                horaFim: end ? `${String(end.getHours()).padStart(2,'0')}:${String(end.getMinutes()).padStart(2,'0')}` : '',
+                numCaixas,
+                instrucaoDose: `${dose} ${isLiq ? un : (dose===1?'comprimido':'comprimidos')}, de ${horas} em ${horas} horas`,
+                totalDoses, doseNum: dose, horasNum: horas, cartelaNum: cart, diasNum: dias, dosesConcluidas: prevDoses
             };
             if (idx > -1) remedios[idx] = obj; else remedios.push(obj);
             syncDataToFirebase(); renderRemedios(); closeRemedioModal();
         });
         window.clicarBotaoDose = function(id, v) {
-            const item = remedios.find(r => r.id === id); if (!item) return;
-            if (!item.dosesConcluidas) item.dosesConcluidas = {};
-            if (item.dosesConcluidas[v]) { delete item.dosesConcluidas[v]; syncDataToFirebase(); renderRemedios(); return; }
+            const r = remedios.find(x => x.id === id); if (!r) return;
+            if (!r.dosesConcluidas) r.dosesConcluidas = {};
+            if (r.dosesConcluidas[v]) { delete r.dosesConcluidas[v]; syncDataToFirebase(); renderRemedios(); return; }
             doseModalTarget = { id, v };
-            document.getElementById('doseModalInfo').textContent = `Registrar Dose ${v} de ${item.nome}`;
+            document.getElementById('doseModalInfo').textContent = `${r.nome} • Dose ${v}`;
             inicializarCamposDataHoraPadrao('doseDataInput','txtDataDoseSelecionada','doseHoraInputHidden','txtHoraDoseSelecionada', new Date());
             const m = document.getElementById('doseModal'), c = document.getElementById('doseModalContent');
             m.classList.remove('hidden'); setTimeout(() => { m.classList.remove('opacity-0'); c.classList.remove('scale-95'); c.classList.add('scale-100'); }, 10);
@@ -3297,17 +3391,14 @@
             const m = document.getElementById('doseModal'), c = document.getElementById('doseModalContent');
             m.classList.add('opacity-0'); c.classList.remove('scale-100'); c.classList.add('scale-95'); setTimeout(() => m.classList.add('hidden'), 300);
         }
-        function confirmarSalvarDose() {
+        window.confirmarSalvarDose = function() {
             if (!doseModalTarget) return;
-            const item = remedios.find(r => r.id === doseModalTarget.id);
-            if (item) {
-                if (!item.dosesConcluidas) item.dosesConcluidas = {};
-                item.dosesConcluidas[doseModalTarget.v] = { data: document.getElementById('doseDataInput').value, hora: document.getElementById('doseHoraInputHidden').value };
-                syncDataToFirebase(); renderRemedios();
-            }
-            closeDoseModal();
-        }
-        window.concluirRemedio = function(id) { remedios = remedios.filter(r => r.id !== id); syncDataToFirebase(); renderRemedios(); };
+            const r = remedios.find(x => x.id === doseModalTarget.id); if (!r) return;
+            if (!r.dosesConcluidas) r.dosesConcluidas = {};
+            r.dosesConcluidas[doseModalTarget.v] = { data: document.getElementById('doseDataInput').value, hora: document.getElementById('doseHoraInputHidden').value };
+            syncDataToFirebase(); renderRemedios(); closeDoseModal();
+        };
+        window.removeRemedio = function(id) { remedios = remedios.filter(x => x.id !== id); syncDataToFirebase(); renderRemedios(); };
 
         // ---- AGENDA / LEMBRETES ----
         function openLembreteModal() {
@@ -3328,9 +3419,9 @@
             document.getElementById('lembreteEndereco').value = item.endereco || '';
             const rep = item.repeticao || 'nenhuma';
             document.getElementById('lembreteRepeticao').value = rep;
-            const repObj = OPCOES_REPETICAO.find(o => o.value === rep) || OPCOES_REPETICAO[0];
-            document.getElementById('txtLembreteRepeticaoSelecionada').textContent = repObj.label;
-            const [a,m,d] = item.data.split('-').map(Number), [hr,mn] = item.hora.split(':').map(Number);
+            const repOpt = OPCOES_REPETICAO.find(o => o.value === rep) || OPCOES_REPETICAO[0];
+            document.getElementById('txtLembreteRepeticaoSelecionada').textContent = repOpt.label;
+            const [a,m,d] = item.data.split('-').map(Number), [hr,mn] = (item.hora||'08:00').split(':').map(Number);
             inicializarCamposDataHoraPadrao('lembreteData','txtLembreteDataSelecionada','lembreteHora','txtLembreteHoraSelecionada', new Date(a,m-1,d,hr,mn));
             const md = document.getElementById('lembreteModal'), c = document.getElementById('lembreteModalContent');
             md.classList.remove('hidden'); setTimeout(() => { md.classList.remove('opacity-0'); c.classList.remove('scale-95'); c.classList.add('scale-100'); }, 10);
@@ -3341,30 +3432,48 @@
         }
         document.getElementById('lembreteForm').addEventListener('submit', (e) => {
             e.preventDefault();
-            const texto = document.getElementById('lembreteTexto').value.trim().toUpperCase();
-            const endereco = document.getElementById('lembreteEndereco').value.trim().toUpperCase();
-            const data = document.getElementById('lembreteData').value, hora = document.getElementById('lembreteHora').value;
-            const repeticao = document.getElementById('lembreteRepeticao').value;
+            const obj = {
+                texto: document.getElementById('lembreteTexto').value.trim().toUpperCase(),
+                endereco: document.getElementById('lembreteEndereco').value.trim().toUpperCase(),
+                data: document.getElementById('lembreteData').value,
+                hora: document.getElementById('lembreteHora').value,
+                repeticao: document.getElementById('lembreteRepeticao').value
+            };
             const idx = parseInt(document.getElementById('lembreteEditIndex').value);
-            const obj = { texto, endereco, data, hora, repeticao };
             if (idx > -1) lembretes[idx] = obj; else lembretes.push(obj);
             syncDataToFirebase(); renderLembretes(); closeLembreteModal();
         });
+        function avancarDataRepeticao(dataStr, rep) {
+            const [a,m,d] = dataStr.split('-').map(Number), dt = new Date(a,m-1,d);
+            if (rep === 'diaria') dt.setDate(dt.getDate() + 1);
+            else if (rep === 'dias_uteis') { do { dt.setDate(dt.getDate()+1); } while (dt.getDay()===0 || dt.getDay()===6); }
+            else if (rep === 'semanal') dt.setDate(dt.getDate() + 7);
+            else if (rep === 'quinzenal') dt.setDate(dt.getDate() + 15);
+            else if (rep === 'mensal') dt.setMonth(dt.getMonth() + 1);
+            else if (rep === 'anual') dt.setFullYear(dt.getFullYear() + 1);
+            return dt.toLocaleDateString('en-CA');
+        }
+        window.concluirLembrete = function(idx) {
+            const item = lembretes[idx]; if (!item) return;
+            if (item.repeticao && item.repeticao !== 'nenhuma') item.data = avancarDataRepeticao(item.data, item.repeticao);
+            else lembretes.splice(idx, 1);
+            syncDataToFirebase(); renderLembretes();
+        };
         window.removeLembrete = function(idx) { lembretes.splice(idx, 1); syncDataToFirebase(); renderLembretes(); };
         function renderLembretes() {
-            const g = document.getElementById('lembretesGrid'); g.innerHTML = '';
+            const grid = document.getElementById('lembretesGrid'); grid.innerHTML = '';
             document.getElementById('emptyLembretes').classList.toggle('hidden', lembretes.length > 0);
-            const labels = { diaria:'Todo dia', dias_uteis:'Dias úteis', semanal:'Toda semana', quinzenal:'A cada 15 dias', mensal:'Mensal', anual:'Anual' };
-            lembretes.forEach((l, i) => {
-                const [a,m,d] = l.data.split('-');
+            const sorted = lembretes.map((item, idx) => ({ item, idx })).sort((a,b) => new Date(`${a.item.data}T${a.item.hora||'00:00'}`) - new Date(`${b.item.data}T${b.item.hora||'00:00'}`));
+            sorted.forEach(({ item, idx }) => {
+                const [a,m,d] = item.data.split('-');
                 const card = document.createElement('div');
-                card.className = "bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-col justify-between gap-3";
-                card.innerHTML = `<div><div class="flex justify-between items-start gap-2"><h3 class="font-bold text-slate-100 text-sm">${l.texto}</h3><div class="flex gap-1"><button onclick="editLembrete(${i})" class="w-7 h-7 rounded-lg bg-slate-950 border border-slate-800 text-slate-400 hover:text-indigo-400 cursor-pointer"><i class="fa-solid fa-pen text-[10px]"></i></button><button onclick="removeLembrete(${i})" class="w-7 h-7 rounded-lg bg-slate-950 border border-slate-800 text-slate-400 hover:text-rose-400 cursor-pointer"><i class="fa-solid fa-trash-can text-[10px]"></i></button></div></div>${l.endereco?`<p class="text-xs text-slate-400 mt-1"><i class="fa-solid fa-location-dot text-indigo-400 mr-1"></i>${l.endereco}</p>`:''}</div><div class="flex justify-between items-center text-xs pt-2 border-t border-slate-800/70"><span class="text-indigo-300 font-semibold">${d}/${m}/${a} • ${l.hora}</span>${l.repeticao&&l.repeticao!=='nenhuma'?`<span class="bg-indigo-500/15 text-indigo-300 px-2 py-0.5 rounded-full text-[10px]">${labels[l.repeticao]||l.repeticao}</span>`:''}</div>`;
-                g.appendChild(card);
+                card.className = "bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3";
+                card.innerHTML = `<div class="flex items-start justify-between gap-2"><h3 class="font-bold text-slate-100 text-sm">${item.texto}</h3><div class="flex gap-1"><button onclick="editLembrete(${idx})" class="w-7 h-7 rounded-lg bg-slate-950 border border-slate-800 text-slate-400 hover:text-indigo-400 cursor-pointer"><i class="fa-solid fa-pen text-[10px]"></i></button><button onclick="removeLembrete(${idx})" class="w-7 h-7 rounded-lg bg-slate-950 border border-slate-800 text-slate-400 hover:text-rose-400 cursor-pointer"><i class="fa-solid fa-trash-can text-[10px]"></i></button></div></div>${item.endereco?`<p class="text-xs text-slate-400"><i class="fa-solid fa-location-dot text-indigo-400"></i> ${item.endereco}</p>`:''}<div class="flex items-center justify-between pt-2 border-t border-slate-800/80 text-xs"><span class="text-slate-300 font-semibold">${d}/${m}/${a} às ${item.hora}</span><button onclick="concluirLembrete(${idx})" class="bg-emerald-600/15 hover:bg-emerald-600/25 text-emerald-400 border border-emerald-500/30 px-2.5 py-1 rounded-lg font-semibold cursor-pointer">Concluir</button></div>`;
+                grid.appendChild(card);
             });
         }
 
-        // ---- CONFIGURAÇÕES E BACKUP ----
+        // ---- CONFIGURAÇÕES & BACKUP ----
         function openSettingsModal() {
             const m = document.getElementById('settingsModal'), c = document.getElementById('settingsContent');
             m.classList.remove('hidden'); setTimeout(() => { m.classList.remove('opacity-0'); c.classList.remove('scale-95'); c.classList.add('scale-100'); }, 10);
@@ -3375,7 +3484,7 @@
         }
         function openExportModal() {
             closeSettingsModal();
-            document.getElementById('inputNomeBackup').value = `backup_hub_${new Date().toLocaleDateString('en-CA')}.json`;
+            document.getElementById('inputNomeBackup').value = `hub_backup_${new Date().toLocaleDateString('en-CA')}.json`;
             const m = document.getElementById('exportModal'), c = document.getElementById('exportContent');
             m.classList.remove('hidden'); setTimeout(() => { m.classList.remove('opacity-0'); c.classList.remove('scale-95'); c.classList.add('scale-100'); }, 10);
         }
@@ -3384,45 +3493,36 @@
             m.classList.add('opacity-0'); c.classList.remove('scale-100'); c.classList.add('scale-95'); setTimeout(() => m.classList.add('hidden'), 300);
         }
         function confirmarEfetuarDownload() {
-            const nome = (document.getElementById('inputNomeBackup').value || 'backup_hub.json').replace(/\.json$/i,'') + '.json';
-            const blob = new Blob([JSON.stringify({
-                meiLinks: links, remedios, lembretes, entregas: registrosEntregas,
-                valorEntrega: valorUnitarioEntrega, compras, dispensa, dispensaCatalogo, dispensaLogs, megaSenaHistory
-            }, null, 2)], { type: 'application/json' });
+            let nome = document.getElementById('inputNomeBackup').value.trim() || 'hub_backup.json';
+            if (!nome.endsWith('.json')) nome += '.json';
+            const data = { meiLinks: links, remedios, lembretes, entregas: registrosEntregas, valorEntrega: valorUnitarioEntrega, compras, dispensa, dispensaCatalogo, dispensaLogs, megaSenaHistory };
+            const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
             const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome; a.click();
-            closeExportModal();
+            closeExportModal(); showModernAlert("Backup Salvo", `Arquivo "${nome}" baixado com sucesso.`);
         }
         function importBackup(event) {
             const file = event.target.files[0]; if (!file) return;
-            const r = new FileReader();
-            r.onload = (e) => {
+            const reader = new FileReader();
+            reader.onload = (e) => {
                 try {
-                    const d = JSON.parse(e.target.result);
-                    links = d.meiLinks || []; remedios = d.remedios || []; lembretes = d.lembretes || [];
-                    registrosEntregas = d.entregas || []; compras = d.compras || [];
-                    dispensa = d.dispensa || []; dispensaCatalogo = d.dispensaCatalogo || {}; dispensaLogs = d.dispensaLogs || [];
-                    megaSenaHistory = d.megaSenaHistory || [];
-                    valorUnitarioEntrega = typeof d.valorEntrega === 'number' ? d.valorEntrega : 2.4;
+                    const data = JSON.parse(e.target.result);
+                    if (Array.isArray(data.meiLinks)) links = data.meiLinks;
+                    if (Array.isArray(data.remedios)) remedios = data.remedios;
+                    if (Array.isArray(data.lembretes)) lembretes = data.lembretes;
+                    if (Array.isArray(data.entregas)) registrosEntregas = data.entregas;
+                    if (Array.isArray(data.compras)) compras = data.compras;
+                    if (Array.isArray(data.dispensa)) dispensa = data.dispensa;
+                    if (data.dispensaCatalogo && typeof data.dispensaCatalogo === 'object') dispensaCatalogo = data.dispensaCatalogo;
+                    if (Array.isArray(data.dispensaLogs)) dispensaLogs = data.dispensaLogs;
+                    if (Array.isArray(data.megaSenaHistory)) megaSenaHistory = data.megaSenaHistory;
+                    if (typeof data.valorEntrega === 'number') valorUnitarioEntrega = data.valorEntrega;
                     syncDataToFirebase();
-                    renderLinks(); renderRemedios(); renderLembretes(); renderEntregas(); renderCompras(); renderDispensa(); renderMegaHistory();
-                    closeSettingsModal(); showModernAlert("Backup Restaurado", "Todos os dados foram carregados.");
-                } catch { showModernAlert("Erro", "Arquivo de backup inválido.", "erro"); }
+                    closeSettingsModal();
+                    showModernAlert("Restaurado", "Backup restaurado e sincronizado com o Firebase!");
+                } catch (err) { showModernAlert("Erro", "Arquivo de backup inválido.", "erro"); }
             };
-            r.readAsText(file);
+            reader.readAsText(file);
         }
-
-        // Fechar pop-ups modernos ao clicar fora
-        ['selectPopupModal', 'dispensaItemModal', 'dispensaWithdrawModal'].forEach(id => {
-            const el = document.getElementById(id);
-            if (el) {
-                el.addEventListener('click', (e) => {
-                    if (e.target !== el) return;
-                    if (id === 'selectPopupModal') closeSelectPopup();
-                    if (id === 'dispensaItemModal') closeDispensaItemModal();
-                    if (id === 'dispensaWithdrawModal') closeDispensaWithdrawModal();
-                });
-            }
-        });
     </script>
 </body>
 </html>
