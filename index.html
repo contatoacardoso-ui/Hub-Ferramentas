@@ -36,6 +36,24 @@
         .mega-ball-pop {
             animation: megaPop 0.22s ease-out;
         }
+        .barcode-guide-box {
+            position: relative;
+            width: 84%;
+            height: 30%;
+            border: 2px solid rgba(56, 189, 248, 0.9);
+            border-radius: 12px;
+            box-shadow: 0 0 0 9999px rgba(2, 6, 23, 0.52);
+            pointer-events: none;
+        }
+        .barcode-guide-line {
+            position: absolute;
+            left: 6%;
+            right: 6%;
+            top: 50%;
+            height: 2px;
+            background: rgba(244, 63, 94, 0.85);
+            transform: translateY(-50%);
+        }
         @media print {
             body { background: white !important; color: black !important; }
             .no-print { display: none !important; }
@@ -476,15 +494,19 @@
 
                     <!-- Área da Câmera -->
                     <div id="dispensaScannerBox" class="hidden bg-slate-950 border border-slate-800 rounded-2xl p-3 space-y-2.5">
-                        <div class="flex items-center justify-between text-xs">
-                            <span id="dispensaScannerStatus" class="text-cyan-300 font-medium">Iniciando câmera...</span>
-                            <button type="button" onclick="stopDispensaScanner()" class="text-slate-400 hover:text-rose-400 cursor-pointer">
+                        <div class="flex items-center justify-between text-xs gap-2">
+                            <span id="dispensaScannerStatus" class="text-cyan-300 font-medium truncate">Iniciando câmera...</span>
+                            <button type="button" onclick="stopDispensaScanner()" class="text-slate-400 hover:text-rose-400 cursor-pointer shrink-0">
                                 <i class="fa-solid fa-xmark"></i> Parar
                             </button>
                         </div>
-                        <div class="relative rounded-xl overflow-hidden bg-black aspect-video max-h-64 mx-auto w-full border border-slate-800">
+                        <div class="relative rounded-xl overflow-hidden bg-black aspect-[16/10] max-h-64 mx-auto w-full border border-slate-800 flex items-center justify-center">
                             <video id="dispensaVideo" class="w-full h-full object-cover" playsinline muted></video>
+                            <div class="barcode-guide-box">
+                                <div class="barcode-guide-line"></div>
+                            </div>
                         </div>
+                        <p class="text-[11px] text-slate-400 text-center">Alinhe só as barras na faixa (evite QR codes e frascos muito inclinados). Confirma após 3 leituras iguais.</p>
                     </div>
 
                     <!-- Código manual / busca rápida -->
@@ -1520,6 +1542,7 @@
         let candidateCode = '';
         let candidateCount = 0;
         let candidateTime = 0;
+        let dispensaProcessingLock = false;
 
         let valorUnitarioEntrega = SEED_DATA.valorEntrega;
         let registrosEntregas = [...SEED_DATA.entregas];
@@ -1994,6 +2017,8 @@
         // ================= DISPENSA (CÓDIGO DE BARRAS + CATÁLOGO + ENTRADA/RETIRADA) =================
         function setDispensaMode(mode) {
             dispensaMode = mode === 'retirada' ? 'retirada' : 'entrada';
+            candidateCode = '';
+            candidateCount = 0;
             document.getElementById('btnModoEntrada').className = dispensaMode === 'entrada'
                 ? "px-3.5 py-2 rounded-xl text-xs font-bold border transition cursor-pointer bg-emerald-600 text-white border-emerald-500"
                 : "px-3.5 py-2 rounded-xl text-xs font-bold border transition cursor-pointer bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-700";
@@ -2049,12 +2074,12 @@
             const code = String(rawValue || '').replace(/\D/g, '').trim();
             if (!code) return false;
             if (!isValidGtinChecksum(code)) {
-                if (statusEl) statusEl.textContent = `Ignorado (${formatLabel || 'inválido'}): ${code} — aproxime ou melhore o foco`;
+                if (statusEl) statusEl.textContent = `Ruído ignorado (${formatLabel || 'EAN'}): ${code} — aproxime ou centralize`;
                 return false;
             }
 
             const now = Date.now();
-            if (candidateCode === code && (now - candidateTime) < 1500) {
+            if (candidateCode === code && (now - candidateTime) < 2000) {
                 candidateCount++;
             } else {
                 candidateCode = code;
@@ -2063,11 +2088,12 @@
             candidateTime = now;
 
             if (statusEl) {
-                statusEl.textContent = `${formatLabel || 'EAN'} • ${code} (${candidateCount}/2)`;
+                const modoTxt = dispensaMode === 'retirada' ? 'RETIRAR' : 'ENTRADA';
+                statusEl.textContent = `[${modoTxt}] ${formatLabel || 'EAN'} • ${code} (${candidateCount}/3)`;
             }
 
-            if (candidateCount >= 2) {
-                if (code !== lastScannedCode || (now - lastScannedAt) > 1800) {
+            if (candidateCount >= 3) {
+                if (code !== lastScannedCode || (now - lastScannedAt) > 2200) {
                     lastScannedCode = code;
                     lastScannedAt = now;
                     candidateCode = '';
@@ -2079,47 +2105,52 @@
         }
 
         async function processDispensaBarcode(rawCode) {
-            const code = String(rawCode || '').replace(/\s+/g, '').trim();
-            if (!code) return;
+            const code = String(rawCode || '').replace(/\D/g, '').trim();
+            if (!code || dispensaProcessingLock) return;
+            dispensaProcessingLock = true;
 
-            const existing = dispensa.find(i => String(i.codigo) === code);
+            try {
+                const existing = dispensa.find(i => String(i.codigo) === code);
 
-            if (dispensaMode === 'retirada') {
-                if (!existing) {
-                    showModernAlert("Não Encontrado", `Código ${code} não está cadastrado na dispensa.`, "erro");
+                if (dispensaMode === 'retirada') {
+                    if (!existing) {
+                        showModernAlert("Não Encontrado", `Código ${code} não está cadastrado na dispensa.`, "erro");
+                        return;
+                    }
+                    openDispensaWithdrawModal(existing.id);
                     return;
                 }
-                openDispensaWithdrawModal(existing.id);
-                return;
-            }
 
-            if (existing) {
-                const fator = Number(existing.fatorPorLeitura) || 1;
-                existing.quantidade = (Number(existing.quantidade) || 0) + fator;
-                dispensaCatalogo[code] = {
-                    nome: existing.nome,
-                    marca: existing.marca || '',
-                    tipo: existing.tipo || 'UNICO',
-                    unidade: existing.unidade || 'UN',
-                    fatorPorLeitura: fator
-                };
-                addDispensaLog('ENTRADA', existing, fator);
-                syncDataToFirebase();
-                renderDispensa();
-                showModernAlert("Entrada Registrada", `+${fator} ${existing.unidade} em ${existing.nome} (Saldo: ${existing.quantidade}).`);
-                return;
-            }
+                if (existing) {
+                    const fator = Number(existing.fatorPorLeitura) || 1;
+                    existing.quantidade = (Number(existing.quantidade) || 0) + fator;
+                    dispensaCatalogo[code] = {
+                        nome: existing.nome,
+                        marca: existing.marca || '',
+                        tipo: existing.tipo || 'UNICO',
+                        unidade: existing.unidade || 'UN',
+                        fatorPorLeitura: fator
+                    };
+                    addDispensaLog('ENTRADA', existing, fator);
+                    syncDataToFirebase();
+                    renderDispensa();
+                    showModernAlert("Entrada Registrada", `+${fator} ${existing.unidade} em ${existing.nome} (Saldo: ${existing.quantidade}).`);
+                    return;
+                }
 
-            const cat = dispensaCatalogo[code];
-            const ext = !cat ? await lookupExternalBarcode(code) : null;
-            openDispensaItemModal({
-                codigo: code,
-                nome: (cat && cat.nome) || (ext && ext.nome) || '',
-                marca: (cat && cat.marca) || (ext && ext.marca) || '',
-                tipo: (cat && cat.tipo) || 'UNICO',
-                unidade: (cat && cat.unidade) || 'UN',
-                fatorPorLeitura: (cat && cat.fatorPorLeitura) || 1
-            });
+                const cat = dispensaCatalogo[code];
+                const ext = !cat ? await lookupExternalBarcode(code) : null;
+                openDispensaItemModal({
+                    codigo: code,
+                    nome: (cat && cat.nome) || (ext && ext.nome) || '',
+                    marca: (cat && cat.marca) || (ext && ext.marca) || '',
+                    tipo: (cat && cat.tipo) || 'UNICO',
+                    unidade: (cat && cat.unidade) || 'UN',
+                    fatorPorLeitura: (cat && cat.fatorPorLeitura) || 1
+                });
+            } finally {
+                dispensaProcessingLock = false;
+            }
         }
 
         document.getElementById('dispensaBarcodeForm').addEventListener('submit', async (e) => {
@@ -2169,7 +2200,7 @@
         document.getElementById('dispensaItemForm').addEventListener('submit', (e) => {
             e.preventDefault();
             const editId = document.getElementById('dispensaEditId').value;
-            const codigo = document.getElementById('dispensaCodigo').value.trim();
+            const codigo = document.getElementById('dispensaCodigo').value.replace(/\D/g, '').trim();
             const nome = document.getElementById('dispensaNome').value.trim().toUpperCase();
             const marca = document.getElementById('dispensaMarca').value.trim().toUpperCase();
             const tipo = document.getElementById('dispensaTipo').value;
@@ -2339,11 +2370,16 @@
             candidateCode = '';
             candidateCount = 0;
             if (dispensaScannerRaf) { cancelAnimationFrame(dispensaScannerRaf); dispensaScannerRaf = null; }
-            if (zxingReader) { try { zxingReader.reset(); } catch (_) {} }
+            if (zxingReader) {
+                try { zxingReader.reset(); } catch (_) {}
+                zxingReader = null;
+            }
             if (dispensaStream) {
                 dispensaStream.getTracks().forEach(t => t.stop());
                 dispensaStream = null;
             }
+            const video = document.getElementById('dispensaVideo');
+            if (video) video.srcObject = null;
             document.getElementById('dispensaScannerBox')?.classList.add('hidden');
             const lbl = document.getElementById('txtToggleScanner');
             if (lbl) lbl.textContent = 'Ler Código pela Câmera';
@@ -2360,6 +2396,7 @@
                 return;
             }
 
+            stopDispensaScanner();
             candidateCode = '';
             candidateCount = 0;
             box.classList.remove('hidden');
@@ -2367,18 +2404,28 @@
             lbl.textContent = 'Fechar Câmera';
 
             try {
+                const trackConstraints = {
+                    facingMode: { ideal: 'environment' },
+                    width: { ideal: 1280 },
+                    height: { ideal: 720 }
+                };
                 dispensaStream = await navigator.mediaDevices.getUserMedia({
-                    video: {
-                        facingMode: { ideal: 'environment' },
-                        width: { ideal: 1280 },
-                        height: { ideal: 720 }
-                    },
+                    video: trackConstraints,
                     audio: false
                 });
+
+                const videoTrack = dispensaStream.getVideoTracks()[0];
+                if (videoTrack && videoTrack.applyConstraints) {
+                    try {
+                        await videoTrack.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
+                    } catch (_) {}
+                }
+
                 video.srcObject = dispensaStream;
                 await video.play();
                 dispensaScannerRunning = true;
-                status.textContent = 'Aponte para o código de barras (EAN-13 / UPC-A)...';
+                const modoTxt = dispensaMode === 'retirada' ? 'RETIRAR' : 'ENTRADA';
+                status.textContent = `[${modoTxt}] Alinhe o código EAN na faixa...`;
 
                 if ('BarcodeDetector' in window) {
                     const detector = new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e'] });
@@ -2403,7 +2450,16 @@
                     };
                     dispensaScannerRaf = requestAnimationFrame(tick);
                 } else if (window.ZXing && window.ZXing.BrowserMultiFormatReader) {
-                    zxingReader = new window.ZXing.BrowserMultiFormatReader();
+                    const hints = new Map();
+                    if (window.ZXing.DecodeHintType && window.ZXing.BarcodeFormat) {
+                        hints.set(window.ZXing.DecodeHintType.POSSIBLE_FORMATS, [
+                            window.ZXing.BarcodeFormat.EAN_13,
+                            window.ZXing.BarcodeFormat.EAN_8,
+                            window.ZXing.BarcodeFormat.UPC_A,
+                            window.ZXing.BarcodeFormat.UPC_E
+                        ]);
+                    }
+                    zxingReader = new window.ZXing.BrowserMultiFormatReader(hints);
                     zxingReader.decodeFromStream(dispensaStream, video, async (result) => {
                         if (!dispensaScannerRunning || !result) return;
                         const fmt = result.getBarcodeFormat ? String(result.getBarcodeFormat()) : 'EAN';
@@ -3281,132 +3337,136 @@
         }
         function calcularProximaTomadaData(item) {
             const o = calcularProximaTomadaDataObj(item);
-            return o.getTime() === 8640000000000000 ? '' : o.toLocaleDateString('en-CA');
+            return o.getTime() === 8640000000000000 ? null : o.toLocaleDateString('en-CA');
         }
         function calcularProximaTomada(item) {
             const o = calcularProximaTomadaDataObj(item);
-            if (o.getTime() === 8640000000000000) return "Todas as doses concluídas";
-            return `Próxima: ${String(o.getDate()).padStart(2,'0')}/${String(o.getMonth()+1).padStart(2,'0')} às ${String(o.getHours()).padStart(2,'0')}:${String(o.getMinutes()).padStart(2,'0')}`;
+            if (o.getTime() === 8640000000000000) return "Tratamento concluído";
+            const hojeStr = new Date().toLocaleDateString('en-CA'), pStr = o.toLocaleDateString('en-CA');
+            const hs = `${String(o.getHours()).padStart(2,'0')}:${String(o.getMinutes()).padStart(2,'0')}`;
+            if (pStr === hojeStr) return `Hoje às ${hs}`;
+            const am = new Date(); am.setDate(am.getDate()+1);
+            if (pStr === am.toLocaleDateString('en-CA')) return `Amanhã às ${hs}`;
+            return `${String(o.getDate()).padStart(2,'0')}/${String(o.getMonth()+1).padStart(2,'0')} às ${hs}`;
         }
-        function renderRemedios() {
-            const cont = document.getElementById('remediosContainer'); cont.innerHTML = '';
-            document.getElementById('emptyRemedio').classList.toggle('hidden', remedios.length > 0);
-            if (!remedios.length) return;
-            const grp = {};
-            remedios.forEach(r => { const p = (r.paciente || 'GERAL').trim(); (grp[p] = grp[p] || []).push(r); });
-            Object.keys(grp).forEach((pac, pIdx) => {
-                const lista = grp[pac].sort((a,b) => calcularProximaTomadaDataObj(a) - calcularProximaTomadaDataObj(b));
-                let html = '<div class="space-y-4">';
-                lista.forEach((item, rIdx) => {
-                    if (!item.dosesConcluidas) item.dosesConcluidas = {};
-                    const totalMostrar = item.usoContinuo ? Math.max(Object.keys(item.dosesConcluidas).length + 3, 10) : (item.totalDoses || 1);
-                    let dosesHtml = '';
-                    for (let v = 1; v <= totalMostrar; v++) {
-                        const dInfo = item.dosesConcluidas[v];
-                        dosesHtml += `<button onclick="clicarBotaoDose('${item.id}',${v})" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer flex flex-col items-center gap-0.5 ${dInfo?'bg-emerald-500/20 text-emerald-400 border-emerald-500/40':'bg-slate-950 text-slate-300 border-slate-800'}"><span>Dose ${v}</span><span class="text-[10px] font-normal">${dInfo?`${dInfo.data.split('-').reverse().slice(0,2).join('/')} às ${dInfo.hora}`:'Pendente'}</span></button>`;
-                    }
-                    const [ai,mi,di] = (item.dataInicio||'2026-01-01').split('-');
-                    let terminoTexto = '';
-                    if (item.usoContinuo) {
-                        terminoTexto = '<span class="text-indigo-400 font-semibold">Uso contínuo (sem data de término)</span>';
-                    } else {
-                        const [af,mf,df] = (item.dataFim||'2026-01-01').split('-');
-                        terminoTexto = `${df}/${mf}/${af} às ${item.horaFim}`;
-                    }
-                    const est = calcularInfoEstoque(item);
-                    const estTexto = est.restante !== null
-                        ? `<span class="${est.precisaComprar ? 'text-rose-400 font-bold' : 'text-emerald-400 font-semibold'}">${est.restante.toFixed(1).replace(/\.0$/,'')} ${est.unidade} (~${est.diasRestantes}d)</span>`
-                        : 'Não informado';
-                    html += `<div id="remedio_card_${item.id}" class="bg-slate-950/60 border border-slate-800 rounded-2xl overflow-hidden"><div class="p-4 flex items-center justify-between gap-2"><button onclick="toggleSubSecaoRemedio('remedio_content_${pIdx}_${rIdx}','remedio_icon_${pIdx}_${rIdx}')" class="flex items-center gap-3 flex-1 text-left cursor-pointer"><div class="w-8 h-8 rounded-lg bg-indigo-500/10 text-indigo-400 flex items-center justify-center text-xs"><i class="fa-solid ${item.tipo==='liquido'?'fa-droplet':'fa-pills'}"></i></div><div class="min-w-0"><h4 class="font-bold text-slate-100 text-sm truncate">${item.nome} ${item.usoContinuo ? '<span class="ml-1 text-[10px] bg-indigo-500/20 text-indigo-300 px-2 py-0.5 rounded-full">CONTÍNUO</span>' : ''}</h4><p class="text-[11px] text-cyan-400 font-semibold">${calcularProximaTomada(item)}</p></div></button><div class="flex items-center gap-1.5"><button onclick="editRemedio('${item.id}')" class="w-8 h-8 rounded-lg bg-slate-900 border border-slate-800 text-slate-400 hover:text-indigo-400 cursor-pointer"><i class="fa-solid fa-pen text-xs"></i></button><button onclick="removeRemedio('${item.id}')" class="w-8 h-8 rounded-lg bg-slate-900 border border-slate-800 text-slate-400 hover:text-rose-400 cursor-pointer"><i class="fa-solid fa-trash-can text-xs"></i></button><button onclick="toggleSubSecaoRemedio('remedio_content_${pIdx}_${rIdx}','remedio_icon_${pIdx}_${rIdx}')" class="text-slate-400 p-1 cursor-pointer"><i id="remedio_icon_${pIdx}_${rIdx}" class="fa-solid fa-chevron-down text-xs"></i></button></div></div><div id="remedio_content_${pIdx}_${rIdx}" class="hidden p-4 border-t border-slate-800/80 space-y-3 bg-slate-950/40"><div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs"><div class="bg-slate-900 p-2.5 rounded-xl border border-slate-800"><span class="text-slate-500 block">Dose</span><strong class="text-slate-200">${item.instrucaoDose||''}</strong></div><div class="bg-slate-900 p-2.5 rounded-xl border border-slate-800"><span class="text-slate-500 block">Início</span><strong class="text-slate-200">${di}/${mi}/${ai} às ${item.horaInicio}</strong></div><div class="bg-slate-900 p-2.5 rounded-xl border border-slate-800"><span class="text-slate-500 block">Término</span><strong class="text-slate-200">${terminoTexto}</strong></div><div class="bg-slate-900 p-2.5 rounded-xl border border-slate-800"><span class="text-slate-500 block">Estoque</span>${estTexto}</div></div><div class="flex flex-wrap gap-2">${dosesHtml}</div></div></div>`;
-                });
-                html += '</div>';
-                cont.innerHTML += `<div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-lg"><button onclick="toggleSecaoPaciente('paciente_content_${pIdx}','paciente_icon_${pIdx}')" class="w-full px-5 py-4 flex items-center justify-between bg-slate-900 cursor-pointer"><div class="flex items-center gap-3"><div class="w-9 h-9 rounded-xl bg-cyan-500/10 text-cyan-400 flex items-center justify-center"><i class="fa-solid fa-user-injured text-sm"></i></div><div class="text-left"><h3 class="font-bold text-slate-100 text-sm sm:text-base">${pac}</h3><p class="text-xs text-slate-400">${lista.length} ${lista.length===1?'medicamento':'medicamentos'}</p></div></div><i id="paciente_icon_${pIdx}" class="fa-solid fa-chevron-down text-slate-400 text-sm"></i></button><div id="paciente_content_${pIdx}" class="hidden p-4 border-t border-slate-800 bg-slate-950/30">${html}</div></div>`;
-            });
-        }
-        window.abrirRemedioEspecifico = function(id) {
-            switchTab('remedio');
-            setTimeout(() => {
-                const r = remedios.find(x => x.id === id); if (!r) return;
-                const pac = (r.paciente || 'GERAL').trim();
-                const keys = Object.keys((() => { const g = {}; remedios.forEach(x => g[(x.paciente||'GERAL').trim()]=1); return g; })());
-                const pIdx = keys.indexOf(pac);
-                if (pIdx > -1) {
-                    const pc = document.getElementById(`paciente_content_${pIdx}`);
-                    if (pc && pc.classList.contains('hidden')) toggleSecaoPaciente(`paciente_content_${pIdx}`, `paciente_icon_${pIdx}`);
-                    document.getElementById(`remedio_card_${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                }
-            }, 150);
-        };
         document.getElementById('remedioForm').addEventListener('submit', (e) => {
             e.preventDefault();
             const nome = document.getElementById('remNome').value.trim().toUpperCase();
             const paciente = document.getElementById('remPaciente').value.trim().toUpperCase();
             const usoContinuo = document.getElementById('remUsoContinuo').checked;
+            const tipo = tipoRemedioSelecionado, unidade = tipo === 'liquido' ? document.getElementById('remUnidade').value.trim().toUpperCase() : '';
             const dIni = document.getElementById('remDataInicio').value, hIni = document.getElementById('remHoraInicio').value;
-            const dose = parseFloat(document.getElementById('remDose').value), horas = parseFloat(document.getElementById('remHoras').value);
-            const cart = parseFloat(document.getElementById('remCartela').value);
-            const dias = usoContinuo ? 0 : parseInt(document.getElementById('remDias').value);
+            const dose = parseFloat(document.getElementById('remDose').value), horas = parseInt(document.getElementById('remHoras').value);
+            const cartela = parseFloat(document.getElementById('remCartela').value);
+            const dias = usoContinuo ? 30 : parseInt(document.getElementById('remDias').value);
             const qtdCompradaRaw = parseInt(document.getElementById('remQtdComprada').value);
             const qtdComprada = (!isNaN(qtdCompradaRaw) && qtdCompradaRaw > 0) ? qtdCompradaRaw : null;
 
-            const isLiq = tipoRemedioSelecionado === 'liquido';
-            const un = isLiq ? (document.getElementById('remUnidade').value.trim().toUpperCase() || 'GOTAS') : '';
-            const totalDoses = usoContinuo ? 0 : Math.max(1, Math.ceil((dias * 24) / horas));
-            const [a,m,d] = dIni.split('-').map(Number), [hr,mn] = hIni.split(':').map(Number);
-            const start = new Date(a,m-1,d,hr,mn);
-            const end = usoContinuo ? null : new Date(start.getTime() + dias * 86400000);
+            if (!nome || !paciente || !dIni || !hIni || isNaN(dose) || isNaN(horas) || isNaN(cartela) || (!usoContinuo && isNaN(dias))) return;
 
-            const fator = isLiq && un.toLowerCase().includes('gota') ? 20 : 1;
-            const totNec = usoContinuo ? (qtdComprada ? qtdComprada * cart : cart) : ((totalDoses * dose) / fator);
-            const numCaixas = qtdComprada || Math.max(1, Math.ceil(totNec / cart));
-
+            const dosesDia = 24 / horas, totalDoses = usoContinuo ? 0 : Math.ceil(dias * dosesDia);
+            const fator = tipo === 'liquido' && unidade.toLowerCase().includes('gota') ? 20 : 1;
+            const consumoTotal = (usoContinuo ? (30 * dosesDia * dose) : (totalDoses * dose)) / fator;
+            const numCaixas = qtdComprada || Math.max(1, Math.ceil(consumoTotal / cartela));
+            const sobra = Math.max(0, (numCaixas * cartela) - consumoTotal);
+            let dataFim = "Uso contínuo", horaFim = "";
+            if (!usoContinuo) {
+                const [a,m,d] = dIni.split('-').map(Number), [hr,mn] = hIni.split(':').map(Number);
+                const df = new Date(new Date(a,m-1,d,hr,mn).getTime() + Math.max(0, totalDoses - 1) * horas * 3600000);
+                dataFim = df.toLocaleDateString('en-CA'); horaFim = `${String(df.getHours()).padStart(2,'0')}:${String(df.getMinutes()).padStart(2,'0')}`;
+            }
             const idx = parseInt(document.getElementById('remedioEditIndex').value);
-            const prevDoses = idx > -1 ? (remedios[idx].dosesConcluidas || {}) : {};
-            const id = idx > -1 ? remedios[idx].id : ('_' + Math.random().toString(36).substr(2,9));
-
+            const existing = idx > -1 ? remedios[idx] : null;
             const obj = {
-                id, nome, paciente, tipo: tipoRemedioSelecionado, unidadeMedida: un,
-                usoContinuo, qtdComprada,
-                dataInicio: dIni, horaInicio: hIni,
-                dataFim: end ? end.toLocaleDateString('en-CA') : '',
-                horaFim: end ? `${String(end.getHours()).padStart(2,'0')}:${String(end.getMinutes()).padStart(2,'0')}` : '',
-                numCaixas,
-                instrucaoDose: `${dose} ${isLiq ? un : (dose===1?'comprimido':'comprimidos')}, de ${horas} em ${horas} horas`,
-                totalDoses, doseNum: dose, horasNum: horas, cartelaNum: cart, diasNum: dias, dosesConcluidas: prevDoses
+                id: existing ? existing.id : '_' + Math.random().toString(36).substr(2,9),
+                nome, paciente, tipo, unidadeMedida: unidade, usoContinuo, qtdComprada,
+                dataInicio: dIni, horaInicio: hIni, dataFim, horaFim, numCaixas,
+                sobraComprimidos: usoContinuo ? 'Contínuo' : (sobra > 0 ? `Sobra aprox.: ${sobra.toFixed(1)}` : 'Exato'),
+                instrucaoDose: `${dose} ${tipo==='liquido'?unidade:'comp.'}, de ${horas} em ${horas}h`,
+                totalDoses, doseNum: dose, horasNum: horas, cartelaNum: cartela, diasNum: usoContinuo ? 0 : dias,
+                dosesConcluidas: existing ? (existing.dosesConcluidas || {}) : {}
             };
             if (idx > -1) remedios[idx] = obj; else remedios.push(obj);
             syncDataToFirebase(); renderRemedios(); closeRemedioModal();
         });
-        window.clicarBotaoDose = function(id, v) {
-            const r = remedios.find(x => x.id === id); if (!r) return;
-            if (!r.dosesConcluidas) r.dosesConcluidas = {};
-            if (r.dosesConcluidas[v]) { delete r.dosesConcluidas[v]; syncDataToFirebase(); renderRemedios(); return; }
+        window.removeRemedio = function(id) { remedios = remedios.filter(r => r.id !== id); syncDataToFirebase(); renderRemedios(); };
+        window.abrirDoseModal = function(id, v) {
+            const item = remedios.find(r => r.id === id); if (!item) return;
             doseModalTarget = { id, v };
-            document.getElementById('doseModalInfo').textContent = `${r.nome} • Dose ${v}`;
-            inicializarCamposDataHoraPadrao('doseDataInput','txtDataDoseSelecionada','doseHoraInputHidden','txtHoraDoseSelecionada', new Date());
-            const m = document.getElementById('doseModal'), c = document.getElementById('doseModalContent');
-            m.classList.remove('hidden'); setTimeout(() => { m.classList.remove('opacity-0'); c.classList.remove('scale-95'); c.classList.add('scale-100'); }, 10);
+            document.getElementById('doseModalInfo').innerHTML = `<strong class="text-slate-200">${item.nome}</strong> • Dose ${v}`;
+            const m = item.dosesConcluidas?.[v];
+            if (m) { const [a,mo,d] = m.data.split('-').map(Number), [hr,mn] = m.hora.split(':').map(Number); inicializarCamposDataHoraPadrao('doseDataInput','txtDataDoseSelecionada','doseHoraInputHidden','txtHoraDoseSelecionada',new Date(a,mo-1,d,hr,mn)); }
+            else inicializarCamposDataHoraPadrao('doseDataInput','txtDataDoseSelecionada','doseHoraInputHidden','txtHoraDoseSelecionada',new Date());
+            const md = document.getElementById('doseModal'), c = document.getElementById('doseModalContent');
+            md.classList.remove('hidden'); setTimeout(() => { md.classList.remove('opacity-0'); c.classList.remove('scale-95'); c.classList.add('scale-100'); }, 10);
         };
         function closeDoseModal() {
-            const m = document.getElementById('doseModal'), c = document.getElementById('doseModalContent');
-            m.classList.add('opacity-0'); c.classList.remove('scale-100'); c.classList.add('scale-95'); setTimeout(() => m.classList.add('hidden'), 300);
+            const md = document.getElementById('doseModal'), c = document.getElementById('doseModalContent');
+            md.classList.add('opacity-0'); c.classList.remove('scale-100'); c.classList.add('scale-95'); setTimeout(() => md.classList.add('hidden'), 300);
         }
         window.confirmarSalvarDose = function() {
             if (!doseModalTarget) return;
-            const r = remedios.find(x => x.id === doseModalTarget.id); if (!r) return;
-            if (!r.dosesConcluidas) r.dosesConcluidas = {};
-            r.dosesConcluidas[doseModalTarget.v] = { data: document.getElementById('doseDataInput').value, hora: document.getElementById('doseHoraInputHidden').value };
+            const item = remedios.find(r => r.id === doseModalTarget.id); if (!item) return;
+            if (!item.dosesConcluidas) item.dosesConcluidas = {};
+            item.dosesConcluidas[doseModalTarget.v] = { data: document.getElementById('doseDataInput').value, hora: document.getElementById('doseHoraInputHidden').value };
             syncDataToFirebase(); renderRemedios(); closeDoseModal();
         };
-        window.removeRemedio = function(id) { remedios = remedios.filter(x => x.id !== id); syncDataToFirebase(); renderRemedios(); };
+        function abrirRemedioEspecifico(id) {
+            switchTab('remedio');
+            const item = remedios.find(r => r.id === id); if (!item) return;
+            const pKey = (item.paciente || 'GERAL').toUpperCase().replace(/[^A-Z0-9]/g,'_');
+            const pC = document.getElementById(`paciente_content_${pKey}`), pI = document.getElementById(`paciente_icon_${pKey}`);
+            if (pC && pC.classList.contains('hidden')) { pC.classList.remove('hidden'); pI?.classList.add('rotate-180'); }
+            const rC = document.getElementById(`remedio_content_${id}`), rI = document.getElementById(`remedio_icon_${id}`);
+            if (rC && rC.classList.contains('hidden')) { rC.classList.remove('hidden'); rI?.classList.add('rotate-180'); }
+            setTimeout(() => document.getElementById(`remedio_card_${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 150);
+        }
+        function renderRemedios() {
+            const container = document.getElementById('remediosContainer'), empty = document.getElementById('emptyRemedio');
+            container.innerHTML = '';
+            if (!remedios.length) { empty.classList.remove('hidden'); return; }
+            empty.classList.add('hidden');
+            const grupos = {};
+            remedios.forEach(r => { const p = (r.paciente || 'GERAL').toUpperCase(); if (!grupos[p]) grupos[p] = []; grupos[p].push(r); });
+            Object.keys(grupos).sort().forEach(p => {
+                const key = p.replace(/[^A-Z0-9]/g,'_'), lista = grupos[p];
+                let cardsHtml = '';
+                lista.forEach(item => {
+                    if (!item.dosesConcluidas) item.dosesConcluidas = {};
+                    const feitas = Object.keys(item.dosesConcluidas).length;
+                    const total = item.usoContinuo ? Math.max(feitas + 12, 12) : (item.totalDoses || 1);
+                    const pct = item.usoContinuo ? 0 : Math.min(100, Math.round((feitas / total) * 100));
+                    const infoEst = calcularInfoEstoque(item);
+
+                    let pills = '';
+                    for (let v = 1; v <= total; v++) {
+                        const marc = item.dosesConcluidas[v];
+                        pills += `<button type="button" onclick="abrirDoseModal('${item.id}', ${v})" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold border cursor-pointer ${marc ? 'bg-emerald-600/20 border-emerald-500/50 text-emerald-300' : 'bg-slate-900 border-slate-800 text-slate-400'}">${marc ? '<i class="fa-solid fa-check text-[9px]"></i>' : '<i class="fa-regular fa-clock text-[9px]"></i>'} Dose ${v}</button>`;
+                    }
+                    const badgeContinuo = item.usoContinuo
+                        ? `<span class="text-[10px] bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 px-2 py-0.5 rounded-full font-semibold">Uso contínuo</span>`
+                        : '';
+                    const badgeEstoque = infoEst.precisaComprar
+                        ? `<span class="text-[10px] bg-rose-500/15 text-rose-300 border border-rose-500/30 px-2 py-0.5 rounded-full font-semibold">Comprar mais</span>`
+                        : '';
+
+                    cardsHtml += `<div id="remedio_card_${item.id}" class="bg-slate-900/90 border border-slate-800 rounded-2xl overflow-hidden"><button type="button" onclick="toggleSubSecaoRemedio('remedio_content_${item.id}','remedio_icon_${item.id}')" class="w-full p-4 flex items-center justify-between text-left cursor-pointer"><div class="min-w-0 pr-3"><div class="flex items-center gap-2 flex-wrap"><h4 class="font-bold text-slate-100 text-sm sm:text-base truncate">${item.nome}</h4>${badgeContinuo}${badgeEstoque}</div><div class="text-xs text-cyan-400 font-semibold mt-0.5">${calcularProximaTomada(item)}</div><div class="text-[11px] text-slate-400 mt-0.5">${item.instrucaoDose}${infoEst.restante !== null ? ` • Estoque: ~${infoEst.restante.toFixed(1).replace(/\.0$/,'')} ${infoEst.unidade}` : ''}</div></div><div class="flex items-center gap-2 shrink-0"><span class="text-xs font-bold text-indigo-400">${item.usoContinuo ? `${feitas} feitas` : `${pct}%`}</span><i id="remedio_icon_${item.id}" class="fa-solid fa-chevron-down text-xs text-slate-400 transition-transform duration-200"></i></div></button><div id="remedio_content_${item.id}" class="hidden px-4 pb-4 pt-2 border-t border-slate-800/70 space-y-3"><div class="flex flex-wrap gap-1.5">${pills}</div><div class="flex justify-end gap-2 pt-2 border-t border-slate-800/70"><button onclick="editRemedio('${item.id}')" class="px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-indigo-300 cursor-pointer">Editar</button><button onclick="removeRemedio('${item.id}')" class="px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-rose-400 cursor-pointer">Excluir</button></div></div></div>`;
+                });
+                container.innerHTML += `<div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-lg"><button type="button" onclick="toggleSecaoPaciente('paciente_content_${key}','paciente_icon_${key}')" class="w-full px-5 py-4 flex items-center justify-between text-left cursor-pointer"><div class="flex items-center gap-3"><div class="w-9 h-9 rounded-xl bg-indigo-500/10 text-indigo-400 flex items-center justify-center"><i class="fa-solid fa-user-injured text-xs"></i></div><div><h3 class="font-bold text-slate-100 text-sm sm:text-base">${p}</h3><p class="text-xs text-slate-400">${lista.length} ${lista.length===1?'remédio':'remédios'}</p></div></div><i id="paciente_icon_${key}" class="fa-solid fa-chevron-down text-sm text-slate-400 transition-transform duration-200"></i></button><div id="paciente_content_${key}" class="hidden p-4 border-t border-slate-800 space-y-3 bg-slate-950/30">${cardsHtml}</div></div>`;
+            });
+        }
 
         // ---- AGENDA / LEMBRETES ----
+        function setLembreteRepeticaoUI(val) {
+            const opt = OPCOES_REPETICAO.find(o => o.value === val) || OPCOES_REPETICAO[0];
+            document.getElementById('lembreteRepeticao').value = opt.value;
+            document.getElementById('txtLembreteRepeticaoSelecionada').textContent = opt.label;
+        }
         function openLembreteModal() {
             document.getElementById('lembreteEditIndex').value = "-1";
             document.getElementById('lembreteModalTitle').innerHTML = '<i class="fa-solid fa-note-sticky text-indigo-400"></i> Novo Compromisso';
             document.getElementById('lembreteForm').reset();
-            document.getElementById('lembreteRepeticao').value = 'nenhuma';
-            document.getElementById('txtLembreteRepeticaoSelecionada').textContent = 'Não se repete';
+            setLembreteRepeticaoUI('nenhuma');
             inicializarCamposDataHoraPadrao('lembreteData','txtLembreteDataSelecionada','lembreteHora','txtLembreteHoraSelecionada', new Date());
             const m = document.getElementById('lembreteModal'), c = document.getElementById('lembreteModalContent');
             m.classList.remove('hidden'); setTimeout(() => { m.classList.remove('opacity-0'); c.classList.remove('scale-95'); c.classList.add('scale-100'); }, 10);
@@ -3414,14 +3474,10 @@
         function editLembrete(idx) {
             const item = lembretes[idx]; if (!item) return;
             document.getElementById('lembreteEditIndex').value = idx;
-            document.getElementById('lembreteModalTitle').innerHTML = '<i class="fa-solid fa-pen text-indigo-400"></i> Editar Compromisso';
             document.getElementById('lembreteTexto').value = item.texto;
             document.getElementById('lembreteEndereco').value = item.endereco || '';
-            const rep = item.repeticao || 'nenhuma';
-            document.getElementById('lembreteRepeticao').value = rep;
-            const repOpt = OPCOES_REPETICAO.find(o => o.value === rep) || OPCOES_REPETICAO[0];
-            document.getElementById('txtLembreteRepeticaoSelecionada').textContent = repOpt.label;
-            const [a,m,d] = item.data.split('-').map(Number), [hr,mn] = (item.hora||'08:00').split(':').map(Number);
+            setLembreteRepeticaoUI(item.repeticao || 'nenhuma');
+            const [a,m,d] = item.data.split('-').map(Number), [hr,mn] = (item.hora || '08:00').split(':').map(Number);
             inicializarCamposDataHoraPadrao('lembreteData','txtLembreteDataSelecionada','lembreteHora','txtLembreteHoraSelecionada', new Date(a,m-1,d,hr,mn));
             const md = document.getElementById('lembreteModal'), c = document.getElementById('lembreteModalContent');
             md.classList.remove('hidden'); setTimeout(() => { md.classList.remove('opacity-0'); c.classList.remove('scale-95'); c.classList.add('scale-100'); }, 10);
@@ -3432,48 +3488,57 @@
         }
         document.getElementById('lembreteForm').addEventListener('submit', (e) => {
             e.preventDefault();
-            const obj = {
-                texto: document.getElementById('lembreteTexto').value.trim().toUpperCase(),
-                endereco: document.getElementById('lembreteEndereco').value.trim().toUpperCase(),
-                data: document.getElementById('lembreteData').value,
-                hora: document.getElementById('lembreteHora').value,
-                repeticao: document.getElementById('lembreteRepeticao').value
-            };
+            const texto = document.getElementById('lembreteTexto').value.trim().toUpperCase();
+            const endereco = document.getElementById('lembreteEndereco').value.trim().toUpperCase();
+            const data = document.getElementById('lembreteData').value, hora = document.getElementById('lembreteHora').value;
+            const repeticao = document.getElementById('lembreteRepeticao').value || 'nenhuma';
             const idx = parseInt(document.getElementById('lembreteEditIndex').value);
+            if (!texto || !data || !hora) return;
+            const obj = { texto, endereco, data, hora, repeticao };
             if (idx > -1) lembretes[idx] = obj; else lembretes.push(obj);
             syncDataToFirebase(); renderLembretes(); closeLembreteModal();
         });
-        function avancarDataRepeticao(dataStr, rep) {
-            const [a,m,d] = dataStr.split('-').map(Number), dt = new Date(a,m-1,d);
-            if (rep === 'diaria') dt.setDate(dt.getDate() + 1);
-            else if (rep === 'dias_uteis') { do { dt.setDate(dt.getDate()+1); } while (dt.getDay()===0 || dt.getDay()===6); }
-            else if (rep === 'semanal') dt.setDate(dt.getDate() + 7);
-            else if (rep === 'quinzenal') dt.setDate(dt.getDate() + 15);
-            else if (rep === 'mensal') dt.setMonth(dt.getMonth() + 1);
-            else if (rep === 'anual') dt.setFullYear(dt.getFullYear() + 1);
+        function avancarDataRepeticao(dataStr, repeticao) {
+            const [a, m, d] = dataStr.split('-').map(Number);
+            const dt = new Date(a, m - 1, d);
+            if (repeticao === 'diaria') dt.setDate(dt.getDate() + 1);
+            else if (repeticao === 'dias_uteis') {
+                dt.setDate(dt.getDate() + 1);
+                while (dt.getDay() === 0 || dt.getDay() === 6) dt.setDate(dt.getDate() + 1);
+            } else if (repeticao === 'semanal') dt.setDate(dt.getDate() + 7);
+            else if (repeticao === 'quinzenal') dt.setDate(dt.getDate() + 15);
+            else if (repeticao === 'mensal') dt.setMonth(dt.getMonth() + 1);
+            else if (repeticao === 'anual') dt.setFullYear(dt.getFullYear() + 1);
             return dt.toLocaleDateString('en-CA');
         }
         window.concluirLembrete = function(idx) {
             const item = lembretes[idx]; if (!item) return;
-            if (item.repeticao && item.repeticao !== 'nenhuma') item.data = avancarDataRepeticao(item.data, item.repeticao);
-            else lembretes.splice(idx, 1);
-            syncDataToFirebase(); renderLembretes();
+            const rep = item.repeticao || 'nenhuma';
+            if (rep !== 'nenhuma') {
+                item.data = avancarDataRepeticao(item.data, rep);
+                syncDataToFirebase(); renderLembretes();
+                showModernAlert("Repetido", `Próxima ocorrência agendada para ${item.data.split('-').reverse().join('/')}.`);
+            } else {
+                removeLembrete(idx);
+            }
         };
         window.removeLembrete = function(idx) { lembretes.splice(idx, 1); syncDataToFirebase(); renderLembretes(); };
         function renderLembretes() {
-            const grid = document.getElementById('lembretesGrid'); grid.innerHTML = '';
-            document.getElementById('emptyLembretes').classList.toggle('hidden', lembretes.length > 0);
-            const sorted = lembretes.map((item, idx) => ({ item, idx })).sort((a,b) => new Date(`${a.item.data}T${a.item.hora||'00:00'}`) - new Date(`${b.item.data}T${b.item.hora||'00:00'}`));
-            sorted.forEach(({ item, idx }) => {
-                const [a,m,d] = item.data.split('-');
-                const card = document.createElement('div');
-                card.className = "bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3";
-                card.innerHTML = `<div class="flex items-start justify-between gap-2"><h3 class="font-bold text-slate-100 text-sm">${item.texto}</h3><div class="flex gap-1"><button onclick="editLembrete(${idx})" class="w-7 h-7 rounded-lg bg-slate-950 border border-slate-800 text-slate-400 hover:text-indigo-400 cursor-pointer"><i class="fa-solid fa-pen text-[10px]"></i></button><button onclick="removeLembrete(${idx})" class="w-7 h-7 rounded-lg bg-slate-950 border border-slate-800 text-slate-400 hover:text-rose-400 cursor-pointer"><i class="fa-solid fa-trash-can text-[10px]"></i></button></div></div>${item.endereco?`<p class="text-xs text-slate-400"><i class="fa-solid fa-location-dot text-indigo-400"></i> ${item.endereco}</p>`:''}<div class="flex items-center justify-between pt-2 border-t border-slate-800/80 text-xs"><span class="text-slate-300 font-semibold">${d}/${m}/${a} às ${item.hora}</span><button onclick="concluirLembrete(${idx})" class="bg-emerald-600/15 hover:bg-emerald-600/25 text-emerald-400 border border-emerald-500/30 px-2.5 py-1 rounded-lg font-semibold cursor-pointer">Concluir</button></div>`;
-                grid.appendChild(card);
+            const grid = document.getElementById('lembretesGrid'), empty = document.getElementById('emptyLembretes');
+            grid.innerHTML = '';
+            if (!lembretes.length) { empty.classList.remove('hidden'); return; }
+            empty.classList.add('hidden');
+            const repLabels = { diaria:'Todo dia', dias_uteis:'Dias úteis', semanal:'Semanal', quinzenal:'Quinzenal', mensal:'Mensal', anual:'Anual' };
+            lembretes.forEach((l, i) => {
+                const [a,m,d] = l.data.split('-');
+                const badgeRep = (l.repeticao && l.repeticao !== 'nenhuma')
+                    ? `<span class="text-[10px] bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 px-2 py-0.5 rounded-full font-semibold">${repLabels[l.repeticao] || l.repeticao}</span>`
+                    : '';
+                grid.innerHTML += `<div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2.5"><div class="flex items-start justify-between gap-2"><div class="space-y-1"><div class="flex items-center gap-2 flex-wrap"><h3 class="font-bold text-slate-100 text-sm">${l.texto}</h3>${badgeRep}</div><div class="text-xs text-slate-400">${d}/${m}/${a} às ${l.hora}</div>${l.endereco ? `<div class="text-[11px] text-indigo-400">${l.endereco}</div>` : ''}</div><div class="flex gap-1.5"><button onclick="concluirLembrete(${i})" class="w-8 h-8 rounded-lg bg-emerald-950/50 border border-emerald-800/60 text-emerald-400 cursor-pointer" title="Concluir"><i class="fa-solid fa-check text-xs"></i></button><button onclick="editLembrete(${i})" class="w-8 h-8 rounded-lg bg-slate-950 border border-slate-800 text-slate-400 hover:text-indigo-400 cursor-pointer"><i class="fa-solid fa-pen text-xs"></i></button><button onclick="removeLembrete(${i})" class="w-8 h-8 rounded-lg bg-slate-950 border border-slate-800 text-slate-400 hover:text-rose-400 cursor-pointer"><i class="fa-solid fa-trash-can text-xs"></i></button></div></div></div>`;
             });
         }
 
-        // ---- CONFIGURAÇÕES & BACKUP ----
+        // ---- CONFIGURAÇÕES / BACKUP ----
         function openSettingsModal() {
             const m = document.getElementById('settingsModal'), c = document.getElementById('settingsContent');
             m.classList.remove('hidden'); setTimeout(() => { m.classList.remove('opacity-0'); c.classList.remove('scale-95'); c.classList.add('scale-100'); }, 10);
@@ -3495,33 +3560,34 @@
         function confirmarEfetuarDownload() {
             let nome = document.getElementById('inputNomeBackup').value.trim() || 'hub_backup.json';
             if (!nome.endsWith('.json')) nome += '.json';
-            const data = { meiLinks: links, remedios, lembretes, entregas: registrosEntregas, valorEntrega: valorUnitarioEntrega, compras, dispensa, dispensaCatalogo, dispensaLogs, megaSenaHistory };
-            const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-            const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome; a.click();
-            closeExportModal(); showModernAlert("Backup Salvo", `Arquivo "${nome}" baixado com sucesso.`);
+            const blob = new Blob([JSON.stringify({
+                meiLinks: links, remedios, lembretes, entregas: registrosEntregas,
+                valorEntrega: valorUnitarioEntrega, compras, dispensa, dispensaCatalogo, dispensaLogs, megaSenaHistory
+            }, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob), a = document.createElement('a');
+            a.href = url; a.download = nome; document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
+            closeExportModal();
         }
         function importBackup(event) {
             const file = event.target.files[0]; if (!file) return;
             const reader = new FileReader();
-            reader.onload = (e) => {
+            reader.onload = function(e) {
                 try {
                     const data = JSON.parse(e.target.result);
-                    if (Array.isArray(data.meiLinks)) links = data.meiLinks;
-                    if (Array.isArray(data.remedios)) remedios = data.remedios;
-                    if (Array.isArray(data.lembretes)) lembretes = data.lembretes;
-                    if (Array.isArray(data.entregas)) registrosEntregas = data.entregas;
-                    if (Array.isArray(data.compras)) compras = data.compras;
-                    if (Array.isArray(data.dispensa)) dispensa = data.dispensa;
-                    if (data.dispensaCatalogo && typeof data.dispensaCatalogo === 'object') dispensaCatalogo = data.dispensaCatalogo;
-                    if (Array.isArray(data.dispensaLogs)) dispensaLogs = data.dispensaLogs;
-                    if (Array.isArray(data.megaSenaHistory)) megaSenaHistory = data.megaSenaHistory;
+                    if (data.meiLinks) links = data.meiLinks;
+                    if (data.remedios) remedios = data.remedios;
+                    if (data.lembretes) lembretes = data.lembretes;
+                    if (data.entregas) registrosEntregas = data.entregas;
                     if (typeof data.valorEntrega === 'number') valorUnitarioEntrega = data.valorEntrega;
-                    syncDataToFirebase();
-                    closeSettingsModal();
-                    showModernAlert("Restaurado", "Backup restaurado e sincronizado com o Firebase!");
-                } catch (err) { showModernAlert("Erro", "Arquivo de backup inválido.", "erro"); }
+                    if (data.compras) compras = data.compras;
+                    if (data.dispensa) dispensa = data.dispensa;
+                    if (data.dispensaCatalogo) dispensaCatalogo = data.dispensaCatalogo;
+                    if (data.dispensaLogs) dispensaLogs = data.dispensaLogs;
+                    if (data.megaSenaHistory) megaSenaHistory = data.megaSenaHistory;
+                    syncDataToFirebase(); closeSettingsModal(); showModernAlert("Restaurado", "Backup carregado com sucesso.");
+                } catch (_) { showModernAlert("Erro", "Arquivo de backup inválido.", "erro"); }
             };
-            reader.readAsText(file);
+            reader.readAsText(file); event.target.value = '';
         }
     </script>
 </body>
