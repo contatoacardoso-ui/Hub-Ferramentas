@@ -16,6 +16,9 @@
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 
+    <!-- Fallback de leitor de código de barras via câmera -->
+    <script src="https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js"></script>
+
     <!-- Tailwind CSS e Font Awesome -->
     <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
@@ -152,6 +155,9 @@
                     </button>
                     <button onclick="switchTab('compras')" id="tabComprasBtn" class="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition cursor-pointer bg-slate-900 text-slate-400 hover:text-slate-200 border border-slate-800 shrink-0">
                         <i class="fa-solid fa-cart-shopping"></i> Compras
+                    </button>
+                    <button onclick="switchTab('dispensa')" id="tabDispensaBtn" class="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition cursor-pointer bg-slate-900 text-slate-400 hover:text-slate-200 border border-slate-800 shrink-0">
+                        <i class="fa-solid fa-warehouse"></i> Dispensa
                     </button>
                     <button onclick="switchTab('megasena')" id="tabMegaSenaBtn" class="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition cursor-pointer bg-slate-900 text-slate-400 hover:text-slate-200 border border-slate-800 shrink-0">
                         <i class="fa-solid fa-clover"></i> Mega-Sena
@@ -439,7 +445,96 @@
                 </div>
             </div>
 
-            <!-- ABA 5: MEGA-SENA -->
+            <!-- ABA 5: DISPENSA -->
+            <div id="viewDispensa" class="hidden space-y-6">
+                <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-4">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-4">
+                        <div>
+                            <h2 class="text-lg font-bold text-slate-100 flex items-center gap-2">
+                                <i class="fa-solid fa-warehouse text-indigo-400"></i> Dispensa
+                            </h2>
+                            <p class="text-xs text-slate-400 mt-0.5">Entrada e retirada por código de barras, pacotes e catálogo próprio</p>
+                        </div>
+                        <div class="flex items-center gap-2 shrink-0">
+                            <button type="button" id="btnModoEntrada" onclick="setDispensaMode('entrada')" class="px-3.5 py-2 rounded-xl text-xs font-bold border transition cursor-pointer bg-emerald-600 text-white border-emerald-500">
+                                <i class="fa-solid fa-plus-circle mr-1"></i> Entrada
+                            </button>
+                            <button type="button" id="btnModoRetirada" onclick="setDispensaMode('retirada')" class="px-3.5 py-2 rounded-xl text-xs font-bold border transition cursor-pointer bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-700">
+                                <i class="fa-solid fa-minus-circle mr-1"></i> Retirar
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <button type="button" id="btnToggleScanner" onclick="toggleDispensaScanner()" class="bg-indigo-600 hover:bg-indigo-500 text-white font-semibold rounded-xl py-2.5 px-4 text-xs shadow-lg shadow-indigo-600/20 transition cursor-pointer flex items-center justify-center gap-2">
+                            <i class="fa-solid fa-barcode"></i> <span id="txtToggleScanner">Ler Código pela Câmera</span>
+                        </button>
+                        <button type="button" onclick="openDispensaItemModal(null)" class="bg-slate-950 border border-slate-800 hover:border-slate-700 text-slate-200 font-medium rounded-xl py-2.5 px-4 text-xs transition cursor-pointer flex items-center justify-center gap-2">
+                            <i class="fa-solid fa-pen-to-square text-indigo-400"></i> Cadastrar Manual
+                        </button>
+                    </div>
+
+                    <!-- Área da Câmera -->
+                    <div id="dispensaScannerBox" class="hidden bg-slate-950 border border-slate-800 rounded-2xl p-3 space-y-2.5">
+                        <div class="flex items-center justify-between text-xs">
+                            <span id="dispensaScannerStatus" class="text-cyan-300 font-medium">Iniciando câmera...</span>
+                            <button type="button" onclick="stopDispensaScanner()" class="text-slate-400 hover:text-rose-400 cursor-pointer">
+                                <i class="fa-solid fa-xmark"></i> Parar
+                            </button>
+                        </div>
+                        <div class="relative rounded-xl overflow-hidden bg-black aspect-video max-h-64 mx-auto w-full border border-slate-800">
+                            <video id="dispensaVideo" class="w-full h-full object-cover" playsinline muted></video>
+                        </div>
+                    </div>
+
+                    <!-- Código manual / busca rápida -->
+                    <form id="dispensaBarcodeForm" class="flex flex-col sm:flex-row gap-2">
+                        <input type="text" id="dispensaBarcodeInput" inputmode="numeric" placeholder="Digite ou cole o código de barras (EAN)" class="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-slate-100 placeholder-slate-600 focus:outline-none focus:border-indigo-500">
+                        <button type="submit" class="bg-slate-800 hover:bg-slate-700 text-slate-100 font-semibold rounded-xl px-4 py-2.5 text-xs transition cursor-pointer shrink-0">
+                            Processar Código
+                        </button>
+                    </form>
+
+                    <!-- Resumo -->
+                    <div class="grid grid-cols-3 gap-2.5 pt-1">
+                        <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3 text-center">
+                            <div class="text-[11px] text-slate-400">Itens</div>
+                            <div id="dispensaTotalItens" class="text-base font-extrabold text-slate-100 mt-0.5">0</div>
+                        </div>
+                        <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3 text-center">
+                            <div class="text-[11px] text-slate-400">Saldo Total</div>
+                            <div id="dispensaTotalUnidades" class="text-base font-extrabold text-emerald-400 mt-0.5">0</div>
+                        </div>
+                        <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3 text-center">
+                            <div class="text-[11px] text-slate-400">Zerados</div>
+                            <div id="dispensaTotalZerados" class="text-base font-extrabold text-rose-400 mt-0.5">0</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Busca na dispensa -->
+                <div class="flex items-center gap-2">
+                    <input type="text" id="dispensaSearchInput" oninput="renderDispensa()" placeholder="Buscar por nome, marca ou código..." class="w-full bg-slate-900 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-slate-100 placeholder-slate-600 focus:outline-none focus:border-indigo-500">
+                </div>
+
+                <!-- Lista de itens -->
+                <div id="dispensaListaContainer" class="space-y-2.5"></div>
+                <div id="emptyDispensa" class="hidden text-center py-14 border border-dashed border-slate-800/80 rounded-2xl bg-slate-900/25">
+                    <i class="fa-solid fa-box-archive text-4xl text-slate-600 mb-3"></i>
+                    <p class="text-slate-400 text-sm">Nenhum item na dispensa.</p>
+                    <p class="text-slate-600 text-xs mt-1">Use a câmera ou o campo de código de barras para cadastrar.</p>
+                </div>
+
+                <!-- Histórico recente -->
+                <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-3">
+                    <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-2">
+                        <i class="fa-solid fa-clock-rotate-left text-indigo-400"></i> Movimentações Recentes
+                    </h3>
+                    <div id="dispensaLogsContainer" class="space-y-2"></div>
+                </div>
+            </div>
+
+            <!-- ABA 6: MEGA-SENA -->
             <div id="viewMegaSena" class="hidden space-y-6">
                 <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-4">
                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-4">
@@ -516,6 +611,91 @@
     </div>
 
     <!-- ================= MODAIS ================= -->
+
+    <!-- MODAL DISPENSA: CADASTRO / EDIÇÃO -->
+    <div id="dispensaItemModal" class="fixed inset-0 bg-slate-950/85 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden opacity-0 transition-opacity duration-300">
+        <div id="dispensaItemContent" class="bg-slate-900 border border-slate-800 rounded-2xl p-6 max-w-md w-full shadow-2xl scale-95 transition-transform duration-300 space-y-4">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+                <h3 id="dispensaModalTitle" class="text-base font-bold text-slate-100 flex items-center gap-2">
+                    <i class="fa-solid fa-barcode text-indigo-400"></i> Cadastrar na Dispensa
+                </h3>
+                <button onclick="closeDispensaItemModal()" class="w-8 h-8 rounded-lg bg-slate-950 border border-slate-800 text-slate-400 hover:text-slate-200 flex items-center justify-center cursor-pointer">
+                    <i class="fa-solid fa-xmark text-sm"></i>
+                </button>
+            </div>
+            <form id="dispensaItemForm" class="space-y-3.5">
+                <input type="hidden" id="dispensaEditId">
+                <div>
+                    <label class="block text-xs font-medium text-slate-400 mb-1">Código de Barras</label>
+                    <input type="text" id="dispensaCodigo" required inputmode="numeric" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-sm text-slate-100">
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-slate-400 mb-1">Nome do Produto</label>
+                    <input type="text" id="dispensaNome" required placeholder="Ex: PAPEL HIGIÊNICO" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-sm text-slate-100">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-medium text-slate-400 mb-1">Marca</label>
+                        <input type="text" id="dispensaMarca" placeholder="Ex: NEVE" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-sm text-slate-100">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-slate-400 mb-1">Tipo do Código</label>
+                        <select id="dispensaTipo" onchange="onDispensaTipoChange()" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-slate-100">
+                            <option value="UNICO">ITEM ÚNICO</option>
+                            <option value="PACOTE">PACOTE / FARDO</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-medium text-slate-400 mb-1">Unidade</label>
+                        <select id="dispensaUnidade" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-slate-100">
+                            <option value="UN">UN</option>
+                            <option value="ROLOS">ROLOS</option>
+                            <option value="PCT">PCT</option>
+                            <option value="KG">KG</option>
+                            <option value="L">L</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-slate-400 mb-1">Qtd por Leitura</label>
+                        <input type="number" id="dispensaFator" min="1" value="1" required class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-sm text-slate-100">
+                    </div>
+                </div>
+                <div class="flex gap-2 pt-2">
+                    <button type="button" onclick="closeDispensaItemModal()" class="flex-1 bg-slate-950 border border-slate-800 text-slate-300 rounded-xl py-2.5 text-xs font-medium cursor-pointer">Cancelar</button>
+                    <button type="submit" class="flex-1 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl py-2.5 text-xs font-semibold cursor-pointer">Salvar e Somar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL DISPENSA: RETIRADA -->
+    <div id="dispensaWithdrawModal" class="fixed inset-0 bg-slate-950/85 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden opacity-0 transition-opacity duration-300">
+        <div id="dispensaWithdrawContent" class="bg-slate-900 border border-slate-800 rounded-2xl p-6 max-w-sm w-full shadow-2xl scale-95 transition-transform duration-300 space-y-4">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+                <h3 class="text-base font-bold text-slate-100 flex items-center gap-2">
+                    <i class="fa-solid fa-minus-circle text-amber-400"></i> Retirar da Dispensa
+                </h3>
+                <button onclick="closeDispensaWithdrawModal()" class="w-8 h-8 rounded-lg bg-slate-950 border border-slate-800 text-slate-400 hover:text-slate-200 flex items-center justify-center cursor-pointer">
+                    <i class="fa-solid fa-xmark text-sm"></i>
+                </button>
+            </div>
+            <div id="dispensaWithdrawInfo" class="text-xs text-slate-300 bg-slate-950 border border-slate-800 rounded-xl p-3"></div>
+            <div>
+                <label class="block text-xs font-medium text-slate-400 mb-1.5">Quantidade a retirar</label>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="adjustWithdrawQty(-1)" class="w-10 h-10 rounded-xl bg-slate-950 border border-slate-800 text-slate-200 font-bold cursor-pointer">-</button>
+                    <input type="number" id="dispensaWithdrawQty" min="1" value="1" class="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-center text-base font-bold text-slate-100">
+                    <button type="button" onclick="adjustWithdrawQty(1)" class="w-10 h-10 rounded-xl bg-slate-950 border border-slate-800 text-slate-200 font-bold cursor-pointer">+</button>
+                </div>
+            </div>
+            <div class="flex gap-2 pt-2">
+                <button type="button" onclick="closeDispensaWithdrawModal()" class="flex-1 bg-slate-950 border border-slate-800 text-slate-300 rounded-xl py-2.5 text-xs font-medium cursor-pointer">Cancelar</button>
+                <button type="button" onclick="confirmDispensaWithdraw()" class="flex-1 bg-amber-600 hover:bg-amber-500 text-white rounded-xl py-2.5 text-xs font-semibold cursor-pointer">Confirmar Retirada</button>
+            </div>
+        </div>
+    </div>
 
     <!-- MODAL MASTER: GERENCIAR PERFIS E ABAS -->
     <div id="profilesModal" class="fixed inset-0 bg-slate-950/85 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden opacity-0 transition-opacity duration-300">
@@ -1191,7 +1371,7 @@
             const manifestObj = {
                 name: 'Hub de Ferramentas',
                 short_name: 'Hub',
-                description: 'Central de entregas, remédios, agenda, compras e Mega-Sena.',
+                description: 'Central de entregas, remédios, agenda, dispensa, compras e Mega-Sena.',
                 start_url: urlLimpa,
                 scope: scopeUrl,
                 display: 'standalone',
@@ -1283,6 +1463,9 @@
             ],
             valorEntrega: 2.4,
             compras: [],
+            dispensa: [],
+            dispensaCatalogo: {},
+            dispensaLogs: [],
             megaSenaHistory: []
         };
 
@@ -1292,6 +1475,7 @@
             { id: 'remedio', label: 'Remédios', btnId: 'tabRemedioBtn', icon: 'fa-pills' },
             { id: 'lembretes', label: 'Agenda', btnId: 'tabLembretesBtn', icon: 'fa-note-sticky' },
             { id: 'compras', label: 'Compras', btnId: 'tabComprasBtn', icon: 'fa-cart-shopping' },
+            { id: 'dispensa', label: 'Dispensa', btnId: 'tabDispensaBtn', icon: 'fa-warehouse' },
             { id: 'megasena', label: 'Mega-Sena', btnId: 'tabMegaSenaBtn', icon: 'fa-clover' }
         ];
 
@@ -1305,11 +1489,23 @@
             { value: 'anual', label: 'Uma vez ao ano', icon: 'fa-cake-candles' }
         ];
 
-        // Variáveis globais de estado (incluindo Mega-Sena)
+        // Variáveis globais de estado
         let hubProfiles = {};
         let currentProfile = null;
 
         let compras = [...SEED_DATA.compras];
+        let dispensa = [...SEED_DATA.dispensa];
+        let dispensaCatalogo = { ...SEED_DATA.dispensaCatalogo };
+        let dispensaLogs = [...SEED_DATA.dispensaLogs];
+        let dispensaMode = 'entrada';
+        let dispensaWithdrawTargetId = null;
+        let dispensaStream = null;
+        let dispensaScannerRunning = false;
+        let dispensaScannerRaf = null;
+        let zxingReader = null;
+        let lastScannedCode = '';
+        let lastScannedAt = 0;
+
         let valorUnitarioEntrega = SEED_DATA.valorEntrega;
         let registrosEntregas = [...SEED_DATA.entregas];
         let links = [...SEED_DATA.meiLinks];
@@ -1376,16 +1572,14 @@
             } catch (e) {}
         }
 
-        function ensureMasterMegaTabInFirebase() {
+        function ensureMasterTabsInFirebase() {
             if (!currentProfile || !currentProfile.isMaster) return;
-            currentProfile.tabs = { ...(currentProfile.tabs || {}), megasena: true };
+            const mergedTabs = { ...(currentProfile.tabs || {}), megasena: true, dispensa: true };
+            currentProfile.tabs = mergedTabs;
             if (hubProfiles[currentProfile.id]) {
-                hubProfiles[currentProfile.id].tabs = {
-                    ...(hubProfiles[currentProfile.id].tabs || {}),
-                    megasena: true
-                };
+                hubProfiles[currentProfile.id].tabs = mergedTabs;
             }
-            db.ref(`hub_perfis/${currentProfile.id}/tabs/megasena`).set(true).catch(() => {});
+            db.ref(`hub_perfis/${currentProfile.id}/tabs`).update({ megasena: true, dispensa: true }).catch(() => {});
         }
 
         function entrarNoApp(id) {
@@ -1397,13 +1591,14 @@
                 `Olá, ${currentProfile.nome}${currentProfile.isMaster ? ' • Master' : ''}`;
             document.getElementById('btnOpenMasterProfiles').classList.toggle('hidden', !currentProfile.isMaster);
 
-            ensureMasterMegaTabInFirebase();
+            ensureMasterTabsInFirebase();
 
             renderLinks();
             renderRemedios();
             renderLembretes();
             renderEntregas();
             renderCompras();
+            renderDispensa();
             renderMegaHistory();
             applyProfileTabPermissions(false);
         }
@@ -1416,7 +1611,7 @@
                         nome: 'ALEXANDRE',
                         senha: '1234',
                         isMaster: true,
-                        tabs: { inicio: true, atalhos: true, remedio: true, lembretes: true, compras: true, megasena: true }
+                        tabs: { inicio: true, atalhos: true, remedio: true, lembretes: true, compras: true, dispensa: true, megasena: true }
                     }
                 };
                 db.ref('hub_perfis').set(defaultProfiles);
@@ -1456,6 +1651,9 @@
             lembretes = Array.isArray(val.lembretes) ? val.lembretes : [];
             registrosEntregas = Array.isArray(val.entregas) ? val.entregas : [];
             compras = Array.isArray(val.compras) ? val.compras : [];
+            dispensa = Array.isArray(val.dispensa) ? val.dispensa : [];
+            dispensaCatalogo = (val.dispensaCatalogo && typeof val.dispensaCatalogo === 'object') ? val.dispensaCatalogo : {};
+            dispensaLogs = Array.isArray(val.dispensaLogs) ? val.dispensaLogs : [];
             megaSenaHistory = Array.isArray(val.megaSenaHistory) ? val.megaSenaHistory : [];
             valorUnitarioEntrega = typeof val.valorEntrega === 'number' ? val.valorEntrega : 2.4;
 
@@ -1465,6 +1663,7 @@
                 renderLembretes();
                 renderEntregas();
                 renderCompras();
+                renderDispensa();
                 renderMegaHistory();
                 renderInicio();
             }
@@ -1478,6 +1677,9 @@
                 entregas: registrosEntregas,
                 valorEntrega: valorUnitarioEntrega,
                 compras: compras,
+                dispensa: dispensa,
+                dispensaCatalogo: dispensaCatalogo,
+                dispensaLogs: dispensaLogs,
                 megaSenaHistory: megaSenaHistory
             });
         }
@@ -1554,6 +1756,7 @@
         });
 
         function logoutApp() {
+            stopDispensaScanner();
             currentProfile = null;
             try { localStorage.removeItem('hub_active_profile_id'); } catch (e) {}
             const lembrar = document.getElementById('lembrarSenhaCheckbox').checked;
@@ -1567,7 +1770,7 @@
             const isMaster = Boolean(currentProfile && currentProfile.isMaster);
 
             if (isMaster) {
-                ensureMasterMegaTabInFirebase();
+                ensureMasterTabsInFirebase();
             }
 
             ALL_TABS.forEach(t => {
@@ -1581,7 +1784,7 @@
 
             const noTabs = document.getElementById('noTabsAvailable');
             if (allowed.length === 0) {
-                ['viewInicio','viewAtalhos','viewRemedio','viewLembretes','viewCompras','viewMegaSena']
+                ['viewInicio','viewAtalhos','viewRemedio','viewLembretes','viewCompras','viewDispensa','viewMegaSena']
                     .forEach(id => document.getElementById(id)?.classList.add('hidden'));
                 noTabs.classList.remove('hidden');
                 return;
@@ -1678,7 +1881,7 @@
             document.querySelectorAll('#editProfileTabsList input[type="checkbox"]').forEach(cb => {
                 tabs[cb.dataset.tabId] = cb.checked;
             });
-            if (isMaster) tabs.megasena = true;
+            if (isMaster) { tabs.megasena = true; tabs.dispensa = true; }
             await db.ref(`hub_perfis/${id}`).set({ nome, senha, isMaster, tabs });
             closeProfileEditor();
             showModernAlert("Perfil Salvo", `As permissões de ${nome} foram atualizadas.`);
@@ -1714,7 +1917,9 @@
             if (currentProfile && !isMaster && currentProfile.tabs && !currentProfile.tabs[tab]) return;
             try { localStorage.setItem('active_tab', tab); } catch(e) {}
 
-            ['viewInicio','viewAtalhos','viewRemedio','viewLembretes','viewCompras','viewMegaSena'].forEach(id => {
+            if (tab !== 'dispensa') stopDispensaScanner();
+
+            ['viewInicio','viewAtalhos','viewRemedio','viewLembretes','viewCompras','viewDispensa','viewMegaSena'].forEach(id => {
                 document.getElementById(id)?.classList.add('hidden');
             });
 
@@ -1736,10 +1941,389 @@
             else if (tab === 'remedio') { document.getElementById('viewRemedio').classList.remove('hidden'); renderRemedios(); }
             else if (tab === 'lembretes') { document.getElementById('viewLembretes').classList.remove('hidden'); renderLembretes(); }
             else if (tab === 'compras') { document.getElementById('viewCompras').classList.remove('hidden'); renderCompras(); }
+            else if (tab === 'dispensa') { document.getElementById('viewDispensa').classList.remove('hidden'); renderDispensa(); }
             else if (tab === 'megasena') {
                 document.getElementById('viewMegaSena').classList.remove('hidden');
                 renderMegaHistory();
                 if (!megaLastDraw.length) handleMegaDraw();
+            }
+        }
+
+        // ================= DISPENSA (CÓDIGO DE BARRAS + CATÁLOGO + ENTRADA/RETIRADA) =================
+        function setDispensaMode(mode) {
+            dispensaMode = mode === 'retirada' ? 'retirada' : 'entrada';
+            document.getElementById('btnModoEntrada').className = dispensaMode === 'entrada'
+                ? "px-3.5 py-2 rounded-xl text-xs font-bold border transition cursor-pointer bg-emerald-600 text-white border-emerald-500"
+                : "px-3.5 py-2 rounded-xl text-xs font-bold border transition cursor-pointer bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-700";
+            document.getElementById('btnModoRetirada').className = dispensaMode === 'retirada'
+                ? "px-3.5 py-2 rounded-xl text-xs font-bold border transition cursor-pointer bg-amber-600 text-white border-amber-500"
+                : "px-3.5 py-2 rounded-xl text-xs font-bold border transition cursor-pointer bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-700";
+        }
+
+        function addDispensaLog(action, item, delta) {
+            const now = new Date().toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+            dispensaLogs.unshift({
+                id: '_' + Math.random().toString(36).slice(2, 9),
+                action,
+                nome: item.nome,
+                marca: item.marca || '',
+                delta,
+                unidade: item.unidade || 'UN',
+                time: now
+            });
+            dispensaLogs = dispensaLogs.slice(0, 25);
+        }
+
+        async function lookupExternalBarcode(code) {
+            try {
+                const res = await fetch(`https://world.openfoodfacts.org/api/v0/product/${encodeURIComponent(code)}.json`);
+                if (!res.ok) return null;
+                const data = await res.json();
+                if (data && data.status === 1 && data.product) {
+                    return {
+                        nome: (data.product.product_name_pt || data.product.product_name || '').trim().toUpperCase(),
+                        marca: (data.product.brands || '').split(',')[0].trim().toUpperCase()
+                    };
+                }
+            } catch (_) {}
+            return null;
+        }
+
+        async function processDispensaBarcode(rawCode) {
+            const code = String(rawCode || '').replace(/\s+/g, '').trim();
+            if (!code) return;
+
+            const existing = dispensa.find(i => String(i.codigo) === code);
+
+            if (dispensaMode === 'retirada') {
+                if (!existing) {
+                    showModernAlert("Não Encontrado", `Código ${code} não está cadastrado na dispensa.`, "erro");
+                    return;
+                }
+                openDispensaWithdrawModal(existing.id);
+                return;
+            }
+
+            if (existing) {
+                const fator = Number(existing.fatorPorLeitura) || 1;
+                existing.quantidade = (Number(existing.quantidade) || 0) + fator;
+                dispensaCatalogo[code] = {
+                    nome: existing.nome,
+                    marca: existing.marca || '',
+                    tipo: existing.tipo || 'UNICO',
+                    unidade: existing.unidade || 'UN',
+                    fatorPorLeitura: fator
+                };
+                addDispensaLog('ENTRADA', existing, fator);
+                syncDataToFirebase();
+                renderDispensa();
+                showModernAlert("Entrada Registrada", `+${fator} ${existing.unidade} em ${existing.nome} (Saldo: ${existing.quantidade}).`);
+                return;
+            }
+
+            const cat = dispensaCatalogo[code];
+            const ext = !cat ? await lookupExternalBarcode(code) : null;
+            openDispensaItemModal({
+                codigo: code,
+                nome: (cat && cat.nome) || (ext && ext.nome) || '',
+                marca: (cat && cat.marca) || (ext && ext.marca) || '',
+                tipo: (cat && cat.tipo) || 'UNICO',
+                unidade: (cat && cat.unidade) || 'UN',
+                fatorPorLeitura: (cat && cat.fatorPorLeitura) || 1
+            });
+        }
+
+        document.getElementById('dispensaBarcodeForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const input = document.getElementById('dispensaBarcodeInput');
+            const code = input.value.trim();
+            if (!code) return;
+            await processDispensaBarcode(code);
+            input.value = '';
+        });
+
+        function onDispensaTipoChange() {
+            const tipo = document.getElementById('dispensaTipo').value;
+            const fatorInput = document.getElementById('dispensaFator');
+            const uniSelect = document.getElementById('dispensaUnidade');
+            if (tipo === 'PACOTE' && Number(fatorInput.value) <= 1) {
+                fatorInput.value = 12;
+                uniSelect.value = 'ROLOS';
+            } else if (tipo === 'UNICO' && !document.getElementById('dispensaEditId').value) {
+                fatorInput.value = 1;
+            }
+        }
+
+        function openDispensaItemModal(prefill) {
+            const isEdit = Boolean(prefill && prefill.id);
+            document.getElementById('dispensaModalTitle').innerHTML = isEdit
+                ? '<i class="fa-solid fa-pen text-indigo-400"></i> Editar Item da Dispensa'
+                : '<i class="fa-solid fa-barcode text-indigo-400"></i> Cadastrar na Dispensa';
+            document.getElementById('dispensaEditId').value = isEdit ? prefill.id : '';
+            document.getElementById('dispensaCodigo').value = (prefill && prefill.codigo) || '';
+            document.getElementById('dispensaNome').value = (prefill && prefill.nome) || '';
+            document.getElementById('dispensaMarca').value = (prefill && prefill.marca) || '';
+            document.getElementById('dispensaTipo').value = (prefill && prefill.tipo) || 'UNICO';
+            document.getElementById('dispensaUnidade').value = (prefill && prefill.unidade) || 'UN';
+            document.getElementById('dispensaFator').value = (prefill && prefill.fatorPorLeitura) || 1;
+
+            const m = document.getElementById('dispensaItemModal'), c = document.getElementById('dispensaItemContent');
+            m.classList.remove('hidden');
+            setTimeout(() => { m.classList.remove('opacity-0'); c.classList.remove('scale-95'); c.classList.add('scale-100'); }, 10);
+        }
+
+        function closeDispensaItemModal() {
+            const m = document.getElementById('dispensaItemModal'), c = document.getElementById('dispensaItemContent');
+            m.classList.add('opacity-0'); c.classList.remove('scale-100'); c.classList.add('scale-95');
+            setTimeout(() => m.classList.add('hidden'), 300);
+        }
+
+        document.getElementById('dispensaItemForm').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const editId = document.getElementById('dispensaEditId').value;
+            const codigo = document.getElementById('dispensaCodigo').value.trim();
+            const nome = document.getElementById('dispensaNome').value.trim().toUpperCase();
+            const marca = document.getElementById('dispensaMarca').value.trim().toUpperCase();
+            const tipo = document.getElementById('dispensaTipo').value;
+            const unidade = document.getElementById('dispensaUnidade').value;
+            const fator = Math.max(1, parseInt(document.getElementById('dispensaFator').value) || 1);
+
+            dispensaCatalogo[codigo] = { nome, marca, tipo, unidade, fatorPorLeitura: fator };
+
+            if (editId) {
+                const idx = dispensa.findIndex(i => i.id === editId);
+                if (idx > -1) {
+                    dispensa[idx] = { ...dispensa[idx], codigo, nome, marca, tipo, unidade, fatorPorLeitura: fator };
+                }
+            } else {
+                const existing = dispensa.find(i => String(i.codigo) === codigo);
+                if (existing) {
+                    existing.nome = nome;
+                    existing.marca = marca;
+                    existing.tipo = tipo;
+                    existing.unidade = unidade;
+                    existing.fatorPorLeitura = fator;
+                    existing.quantidade = (Number(existing.quantidade) || 0) + fator;
+                    addDispensaLog('ENTRADA', existing, fator);
+                } else {
+                    const novo = {
+                        id: '_' + Math.random().toString(36).slice(2, 9),
+                        codigo, nome, marca, tipo, unidade,
+                        fatorPorLeitura: fator,
+                        quantidade: fator
+                    };
+                    dispensa.unshift(novo);
+                    addDispensaLog('CADASTRO', novo, fator);
+                }
+            }
+
+            syncDataToFirebase();
+            renderDispensa();
+            closeDispensaItemModal();
+        });
+
+        function openDispensaWithdrawModal(id) {
+            const item = dispensa.find(i => i.id === id);
+            if (!item) return;
+            dispensaWithdrawTargetId = id;
+            document.getElementById('dispensaWithdrawInfo').innerHTML = `
+                <div class="font-bold text-slate-100">${item.nome} ${item.marca ? `<span class="text-slate-400 font-normal">• ${item.marca}</span>` : ''}</div>
+                <div class="text-slate-400 mt-0.5">Saldo atual: <strong class="text-emerald-400">${item.quantidade} ${item.unidade}</strong></div>
+            `;
+            document.getElementById('dispensaWithdrawQty').value = 1;
+            const m = document.getElementById('dispensaWithdrawModal'), c = document.getElementById('dispensaWithdrawContent');
+            m.classList.remove('hidden');
+            setTimeout(() => { m.classList.remove('opacity-0'); c.classList.remove('scale-95'); c.classList.add('scale-100'); }, 10);
+        }
+
+        function closeDispensaWithdrawModal() {
+            const m = document.getElementById('dispensaWithdrawModal'), c = document.getElementById('dispensaWithdrawContent');
+            m.classList.add('opacity-0'); c.classList.remove('scale-100'); c.classList.add('scale-95');
+            setTimeout(() => { m.classList.add('hidden'); dispensaWithdrawTargetId = null; }, 300);
+        }
+
+        function adjustWithdrawQty(delta) {
+            const inp = document.getElementById('dispensaWithdrawQty');
+            const next = Math.max(1, (parseInt(inp.value) || 1) + delta);
+            inp.value = next;
+        }
+
+        function confirmDispensaWithdraw() {
+            const item = dispensa.find(i => i.id === dispensaWithdrawTargetId);
+            if (!item) return;
+            const qty = Math.max(1, parseInt(document.getElementById('dispensaWithdrawQty').value) || 1);
+            const atual = Number(item.quantidade) || 0;
+            const retirado = Math.min(atual, qty);
+            item.quantidade = Math.max(0, atual - qty);
+            addDispensaLog('RETIRADA', item, -retirado);
+            syncDataToFirebase();
+            renderDispensa();
+            closeDispensaWithdrawModal();
+        }
+
+        function adjustDispensaSaldo(id, delta) {
+            const item = dispensa.find(i => i.id === id);
+            if (!item) return;
+            const atual = Number(item.quantidade) || 0;
+            const next = Math.max(0, atual + delta);
+            const diff = next - atual;
+            if (diff === 0) return;
+            item.quantidade = next;
+            addDispensaLog(diff > 0 ? 'ENTRADA' : 'RETIRADA', item, diff);
+            syncDataToFirebase();
+            renderDispensa();
+        }
+
+        function removeDispensaItem(id) {
+            dispensa = dispensa.filter(i => i.id !== id);
+            syncDataToFirebase();
+            renderDispensa();
+        }
+
+        function renderDispensa() {
+            const q = (document.getElementById('dispensaSearchInput')?.value || '').trim().toUpperCase();
+            const listEl = document.getElementById('dispensaListaContainer');
+            const emptyEl = document.getElementById('emptyDispensa');
+            const logsEl = document.getElementById('dispensaLogsContainer');
+
+            const filtered = dispensa.filter(i =>
+                !q ||
+                (i.nome || '').toUpperCase().includes(q) ||
+                (i.marca || '').toUpperCase().includes(q) ||
+                String(i.codigo || '').includes(q)
+            );
+
+            document.getElementById('dispensaTotalItens').textContent = dispensa.length;
+            document.getElementById('dispensaTotalUnidades').textContent = dispensa.reduce((a, i) => a + (Number(i.quantidade) || 0), 0);
+            document.getElementById('dispensaTotalZerados').textContent = dispensa.filter(i => (Number(i.quantidade) || 0) === 0).length;
+
+            emptyEl.classList.toggle('hidden', filtered.length > 0);
+            listEl.innerHTML = filtered.map(item => {
+                const qtd = Number(item.quantidade) || 0;
+                const badgeCls = qtd === 0
+                    ? 'bg-rose-500/15 text-rose-300 border border-rose-500/30'
+                    : 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+                return `
+                    <div class="bg-slate-900 border border-slate-800 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div class="min-w-0">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <h3 class="font-bold text-sm text-slate-100 truncate">${item.nome}</h3>
+                                <span class="text-[10px] px-2 py-0.5 rounded-full font-semibold ${badgeCls}">${qtd} ${item.unidade || 'UN'}</span>
+                                ${item.tipo === 'PACOTE' ? `<span class="text-[10px] px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">PCT x${item.fatorPorLeitura || 1}</span>` : ''}
+                            </div>
+                            <div class="text-[11px] text-slate-400 mt-0.5">
+                                ${item.marca ? `${item.marca} • ` : ''}EAN: ${item.codigo}
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <button onclick="openDispensaWithdrawModal('${item.id}')" class="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 hover:border-amber-500/50 text-xs text-amber-300 cursor-pointer">- Retirar</button>
+                            <button onclick="adjustDispensaSaldo('${item.id}', ${Number(item.fatorPorLeitura) || 1})" class="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 hover:border-emerald-500/50 text-xs text-emerald-300 cursor-pointer">+${Number(item.fatorPorLeitura) || 1}</button>
+                            <button onclick="openDispensaItemModal(dispensa.find(x => x.id === '${item.id}'))" class="w-8 h-8 rounded-lg bg-slate-950 border border-slate-800 text-slate-400 hover:text-indigo-400 cursor-pointer"><i class="fa-solid fa-pen text-xs"></i></button>
+                            <button onclick="removeDispensaItem('${item.id}')" class="w-8 h-8 rounded-lg bg-slate-950 border border-slate-800 text-slate-400 hover:text-rose-400 cursor-pointer"><i class="fa-solid fa-trash-can text-xs"></i></button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            if (!dispensaLogs.length) {
+                logsEl.innerHTML = '<div class="text-xs text-slate-500 text-center py-4 border border-dashed border-slate-800 rounded-xl">Nenhuma movimentação registrada ainda.</div>';
+            } else {
+                logsEl.innerHTML = dispensaLogs.slice(0, 10).map(l => {
+                    const sign = l.delta > 0 ? `+${l.delta}` : `${l.delta}`;
+                    const cls = l.delta >= 0 ? 'text-emerald-400' : 'text-amber-400';
+                    return `
+                        <div class="flex items-center justify-between gap-2 px-3.5 py-2 bg-slate-950/80 border border-slate-800 rounded-xl text-xs">
+                            <span class="text-slate-200 truncate"><strong>${l.action}</strong> • ${l.nome} <span class="${cls} font-bold">${sign} ${l.unidade}</span></span>
+                            <span class="text-slate-500 shrink-0">${l.time}</span>
+                        </div>
+                    `;
+                }).join('');
+            }
+        }
+
+        async function toggleDispensaScanner() {
+            if (dispensaScannerRunning) stopDispensaScanner();
+            else await startDispensaScanner();
+        }
+
+        function stopDispensaScanner() {
+            dispensaScannerRunning = false;
+            if (dispensaScannerRaf) { cancelAnimationFrame(dispensaScannerRaf); dispensaScannerRaf = null; }
+            if (zxingReader) { try { zxingReader.reset(); } catch (_) {} }
+            if (dispensaStream) {
+                dispensaStream.getTracks().forEach(t => t.stop());
+                dispensaStream = null;
+            }
+            document.getElementById('dispensaScannerBox')?.classList.add('hidden');
+            const lbl = document.getElementById('txtToggleScanner');
+            if (lbl) lbl.textContent = 'Ler Código pela Câmera';
+        }
+
+        async function startDispensaScanner() {
+            const box = document.getElementById('dispensaScannerBox');
+            const status = document.getElementById('dispensaScannerStatus');
+            const video = document.getElementById('dispensaVideo');
+            const lbl = document.getElementById('txtToggleScanner');
+
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                showModernAlert("Câmera Indisponível", "Seu navegador não suporta acesso à câmera. Use o campo manual.", "erro");
+                return;
+            }
+
+            box.classList.remove('hidden');
+            status.textContent = 'Solicitando câmera traseira...';
+            lbl.textContent = 'Fechar Câmera';
+
+            try {
+                dispensaStream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: { ideal: 'environment' } },
+                    audio: false
+                });
+                video.srcObject = dispensaStream;
+                await video.play();
+                dispensaScannerRunning = true;
+                status.textContent = 'Aponte para o código de barras...';
+
+                if ('BarcodeDetector' in window) {
+                    const detector = new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'code_128', 'upc_a', 'upc_e'] });
+                    const tick = async () => {
+                        if (!dispensaScannerRunning) return;
+                        try {
+                            const barcodes = await detector.detect(video);
+                            if (barcodes && barcodes.length) {
+                                const val = (barcodes[0].rawValue || '').trim();
+                                const now = Date.now();
+                                if (val && (val !== lastScannedCode || now - lastScannedAt > 1800)) {
+                                    lastScannedCode = val;
+                                    lastScannedAt = now;
+                                    stopDispensaScanner();
+                                    await processDispensaBarcode(val);
+                                    return;
+                                }
+                            }
+                        } catch (_) {}
+                        dispensaScannerRaf = requestAnimationFrame(tick);
+                    };
+                    dispensaScannerRaf = requestAnimationFrame(tick);
+                } else if (window.ZXing && window.ZXing.BrowserMultiFormatReader) {
+                    zxingReader = new window.ZXing.BrowserMultiFormatReader();
+                    zxingReader.decodeFromStream(dispensaStream, video, async (result) => {
+                        if (!dispensaScannerRunning || !result) return;
+                        const val = (result.getText() || '').trim();
+                        const now = Date.now();
+                        if (val && (val !== lastScannedCode || now - lastScannedAt > 1800)) {
+                            lastScannedCode = val;
+                            lastScannedAt = now;
+                            stopDispensaScanner();
+                            await processDispensaBarcode(val);
+                        }
+                    });
+                } else {
+                    status.textContent = 'Leitor automático indisponível; digite o código abaixo.';
+                }
+            } catch (err) {
+                stopDispensaScanner();
+                showModernAlert("Erro na Câmera", "Permita o acesso à câmera ou use o campo de código manual.", "erro");
             }
         }
 
@@ -2644,97 +3228,91 @@
                 html += '</div>';
                 const div = document.createElement('div');
                 div.className = "bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-lg mb-4";
-                div.innerHTML = `<button onclick="toggleSecaoPaciente('paciente_content_${pIdx}','paciente_icon_${pIdx}')" class="w-full px-5 py-4 flex items-center justify-between bg-slate-900 cursor-pointer"><div class="flex items-center gap-3"><div class="w-9 h-9 rounded-xl bg-indigo-500/10 text-indigo-400 flex items-center justify-center"><i class="fa-solid fa-user text-xs"></i></div><div class="text-left"><h3 class="font-bold text-slate-100 text-sm">${pac}</h3><p class="text-xs text-slate-400">${lista.length} ${lista.length===1?'medicamento':'medicamentos'}</p></div></div><i id="paciente_icon_${pIdx}" class="fa-solid fa-chevron-down text-slate-400 text-sm transition-transform"></i></button><div id="paciente_content_${pIdx}" class="hidden p-4 border-t border-slate-800">${html}</div>`;
+                div.innerHTML = `<button onclick="toggleSecaoPaciente('paciente_content_${pIdx}','paciente_icon_${pIdx}')" class="w-full px-5 py-4 flex items-center justify-between bg-slate-900 cursor-pointer"><div class="flex items-center gap-3"><div class="w-9 h-9 rounded-xl bg-cyan-500/10 text-cyan-400 flex items-center justify-center"><i class="fa-solid fa-user-injured text-xs"></i></div><div class="text-left"><h3 class="font-bold text-slate-100 text-sm sm:text-base">${pac}</h3><p class="text-xs text-slate-400">${lista.length} ${lista.length===1?'medicamento':'medicamentos'}</p></div></div><i id="paciente_icon_${pIdx}" class="fa-solid fa-chevron-down text-slate-400 text-sm transition-transform"></i></button><div id="paciente_content_${pIdx}" class="hidden p-4 border-t border-slate-800 bg-slate-950/40">${html}</div>`;
                 cont.appendChild(div);
             });
-        }
-        window.clicarBotaoDose = function(id, doseNum) {
-            const item = remedios.find(r => r.id === id); if (!item) return;
-            if (!item.dosesConcluidas) item.dosesConcluidas = {};
-            if (item.dosesConcluidas[doseNum]) { delete item.dosesConcluidas[doseNum]; syncDataToFirebase(); renderRemedios(); }
-            else {
-                doseModalTarget = { remedioId: id, doseNum };
-                document.getElementById('doseModalInfo').textContent = `Informe quando a Dose ${doseNum} de ${item.nome} foi ministrada:`;
-                inicializarCamposDataHoraPadrao('doseDataInput','txtDataDoseSelecionada','doseHoraInputHidden','txtHoraDoseSelecionada', new Date());
-                const m = document.getElementById('doseModal'), c = document.getElementById('doseModalContent');
-                m.classList.remove('hidden'); setTimeout(() => { m.classList.remove('opacity-0'); c.classList.remove('scale-95'); c.classList.add('scale-100'); }, 10);
-            }
-        };
-        function closeDoseModal() {
-            const m = document.getElementById('doseModal'), c = document.getElementById('doseModalContent');
-            m.classList.add('opacity-0'); c.classList.remove('scale-100'); c.classList.add('scale-95'); setTimeout(() => { m.classList.add('hidden'); doseModalTarget = null; }, 300);
-        }
-        function confirmarSalvarDose() {
-            if (!doseModalTarget) return;
-            const item = remedios.find(r => r.id === doseModalTarget.remedioId);
-            if (item) {
-                item.dosesConcluidas[doseModalTarget.doseNum] = { data: document.getElementById('doseDataInput').value, hora: document.getElementById('doseHoraInputHidden').value };
-                syncDataToFirebase(); renderRemedios();
-            }
-            closeDoseModal();
         }
         function abrirRemedioEspecifico(id) {
             switchTab('remedio');
             setTimeout(() => {
-                document.getElementById(`card_remedio_${id}`)?.closest('[id^="paciente_content_"]')?.classList.remove('hidden');
-                document.getElementById(`card_remedio_${id}`)?.querySelector('[id^="remedio_content_"]')?.classList.remove('hidden');
-                document.getElementById(`card_remedio_${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            }, 100);
+                const card = document.getElementById(`card_remedio_${id}`); if (!card) return;
+                const pCont = card.closest('[id^="paciente_content_"]');
+                if (pCont && pCont.classList.contains('hidden')) toggleSecaoPaciente(pCont.id, pCont.id.replace('paciente_content_','paciente_icon_'));
+                const rCont = card.querySelector('[id^="remedio_content_"]');
+                if (rCont && rCont.classList.contains('hidden')) toggleSubSecaoRemedio(rCont.id, rCont.id.replace('remedio_content_','remedio_icon_'));
+                card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }, 150);
         }
         document.getElementById('remedioForm').addEventListener('submit', (e) => {
             e.preventDefault();
             const nome = document.getElementById('remNome').value.trim().toUpperCase();
-            const paciente = document.getElementById('remPaciente').value.trim().toUpperCase();
+            const paciente = document.getElementById('remPaciente').value.trim().toUpperCase() || 'GERAL';
             const usoContinuo = document.getElementById('remUsoContinuo').checked;
-            const tipo = tipoRemedioSelecionado, unidadeMedida = tipo === 'liquido' ? document.getElementById('remUnidade').value.trim().toUpperCase() : '';
-            const dataInicio = document.getElementById('remDataInicio').value, horaInicio = document.getElementById('remHoraInicio').value;
+            const dIni = document.getElementById('remDataInicio').value, hIni = document.getElementById('remHoraInicio').value || '08:00';
             const dose = parseFloat(document.getElementById('remDose').value), horas = parseFloat(document.getElementById('remHoras').value);
-            const qtdEmb = parseFloat(document.getElementById('remCartela').value);
-            const dias = usoContinuo ? 0 : parseInt(document.getElementById('remDias').value);
-            const qtdCompRaw = parseFloat(document.getElementById('remQtdComprada').value);
-            const qtdComprada = (!isNaN(qtdCompRaw) && qtdCompRaw > 0) ? qtdCompRaw : 1;
+            const cartela = parseFloat(document.getElementById('remCartela').value);
+            const dias = usoContinuo ? 30 : parseInt(document.getElementById('remDias').value);
+            const qtdCompradaRaw = parseInt(document.getElementById('remQtdComprada').value);
+            const qtdComprada = !isNaN(qtdCompradaRaw) && qtdCompradaRaw > 0 ? qtdCompradaRaw : null;
 
-            const totalDoses = usoContinuo ? 0 : Math.round(dias * (24 / horas));
-            let numCaixas = 1, sobraComprimidos = "Nenhuma sobra (exato)", instrucaoDose = "";
-            if (tipo === 'liquido') {
-                instrucaoDose = `${dose} ${unidadeMedida}, de ${horas} em ${horas} horas`;
-                if (!usoContinuo) {
-                    const fator = unidadeMedida.toLowerCase().includes('gota') ? 20 : 1;
-                    const totMl = (dose / fator) * totalDoses; numCaixas = Math.ceil(totMl / qtdEmb);
-                    const sob = qtdEmb * numCaixas - totMl; sobraComprimidos = sob > 0 ? `${sob.toFixed(1)} mL restantes` : "Nenhuma sobra (exato)";
-                }
-            } else {
-                instrucaoDose = `${dose} ${dose===1?'comprimido':'comprimidos'}, de ${horas} em ${horas} horas`;
-                if (!usoContinuo) {
-                    const totU = (dose * 4) * totalDoses, uC = qtdEmb * 4; numCaixas = Math.ceil(totU / uC);
-                    const sU = uC * numCaixas - totU; sobraComprimidos = sU > 0 ? `${(sU/4)} comp. restantes` : "Nenhuma sobra (exato)";
-                }
-            }
+            const [a,m,d] = dIni.split('-').map(Number), [hr,mn] = hIni.split(':').map(Number);
+            const iniObj = new Date(a,m-1,d,hr,mn);
+            const totalDoses = usoContinuo ? 999 : Math.max(1, Math.round((dias * 24) / horas));
+            const fimObj = new Date(iniObj.getTime() + totalDoses * horas * 3600000);
 
-            let dataFim = '', horaFim = '';
-            if (!usoContinuo) {
-                const [ai,mi,di] = dataInicio.split('-').map(Number), [hi,mni] = horaInicio.split(':').map(Number);
-                const fim = new Date(ai, mi-1, di, hi, mni); fim.setHours(fim.getHours() + ((totalDoses - 1) * horas));
-                dataFim = fim.toLocaleDateString('en-CA');
-                horaFim = `${String(fim.getHours()).padStart(2,'0')}:${String(fim.getMinutes()).padStart(2,'0')}`;
-            }
+            const isLiq = tipoRemedioSelecionado === 'liquido', uni = isLiq ? (document.getElementById('remUnidade').value.trim() || 'GOTAS') : 'comprimido';
+            const fator = isLiq && uni.toLowerCase().includes('gota') ? 20 : 1;
+            const totalConsumo = totalDoses * (dose / fator);
+            const numCaixas = qtdComprada || Math.ceil(totalConsumo / cartela);
+            const sobra = (numCaixas * cartela) - totalConsumo;
 
-            const editIdx = parseInt(document.getElementById('remedioEditIndex').value);
+            const idx = parseInt(document.getElementById('remedioEditIndex').value);
+            const prev = idx > -1 ? remedios[idx] : null;
             const obj = {
-                id: editIdx > -1 ? remedios[editIdx].id : '_' + Math.random().toString(36).substr(2,9),
-                nome, paciente, tipo, unidadeMedida, usoContinuo, qtdComprada,
-                dataInicio, horaInicio, dataFim, horaFim,
-                numCaixas, sobraComprimidos, instrucaoDose, totalDoses, doseNum: dose, horasNum: horas, cartelaNum: qtdEmb, diasNum: dias,
-                dosesConcluidas: editIdx > -1 ? (remedios[editIdx].dosesConcluidas || {}) : { "1": { data: dataInicio, hora: horaInicio } }
+                id: prev ? prev.id : ('_' + Math.random().toString(36).substr(2,9)),
+                nome, paciente, tipo: tipoRemedioSelecionado, unidadeMedida: isLiq ? uni.toUpperCase() : '',
+                usoContinuo, qtdComprada,
+                dataInicio: dIni, horaInicio: hIni,
+                dataFim: usoContinuo ? '' : fimObj.toLocaleDateString('en-CA'),
+                horaFim: usoContinuo ? '' : `${String(fimObj.getHours()).padStart(2,'0')}:${String(fimObj.getMinutes()).padStart(2,'0')}`,
+                numCaixas, sobraComprimidos: sobra > 0 ? `Sobram ${sobra.toFixed(1).replace(/\.0$/,'')} ${isLiq?'mL':'comp.'}` : 'Nenhuma sobra (exato)',
+                instrucaoDose: `${dose} ${isLiq?uni:(dose===1?'comprimido':'comprimidos')}, de ${horas} em ${horas} horas`,
+                totalDoses, doseNum: dose, horasNum: horas, cartelaNum: cartela, diasNum: dias,
+                dosesConcluidas: prev ? (prev.dosesConcluidas || {}) : {}
             };
-            if (editIdx > -1) remedios[editIdx] = obj; else remedios.push(obj);
+            if (idx > -1) remedios[idx] = obj; else remedios.push(obj);
             syncDataToFirebase(); renderRemedios(); closeRemedioModal();
         });
+        window.clicarBotaoDose = function(id, v) {
+            const item = remedios.find(r => r.id === id); if (!item) return;
+            if (!item.dosesConcluidas) item.dosesConcluidas = {};
+            if (item.dosesConcluidas[v]) { delete item.dosesConcluidas[v]; syncDataToFirebase(); renderRemedios(); return; }
+            doseModalTarget = { id, v };
+            document.getElementById('doseModalInfo').textContent = `Registrar Dose ${v} de ${item.nome}`;
+            inicializarCamposDataHoraPadrao('doseDataInput','txtDataDoseSelecionada','doseHoraInputHidden','txtHoraDoseSelecionada', new Date());
+            const m = document.getElementById('doseModal'), c = document.getElementById('doseModalContent');
+            m.classList.remove('hidden'); setTimeout(() => { m.classList.remove('opacity-0'); c.classList.remove('scale-95'); c.classList.add('scale-100'); }, 10);
+        };
+        function closeDoseModal() {
+            const m = document.getElementById('doseModal'), c = document.getElementById('doseModalContent');
+            m.classList.add('opacity-0'); c.classList.remove('scale-100'); c.classList.add('scale-95'); setTimeout(() => m.classList.add('hidden'), 300);
+        }
+        function confirmarSalvarDose() {
+            if (!doseModalTarget) return;
+            const item = remedios.find(r => r.id === doseModalTarget.id);
+            if (item) {
+                if (!item.dosesConcluidas) item.dosesConcluidas = {};
+                item.dosesConcluidas[doseModalTarget.v] = { data: document.getElementById('doseDataInput').value, hora: document.getElementById('doseHoraInputHidden').value };
+                syncDataToFirebase(); renderRemedios();
+            }
+            closeDoseModal();
+        }
         window.concluirRemedio = function(id) { remedios = remedios.filter(r => r.id !== id); syncDataToFirebase(); renderRemedios(); };
 
-        // ---- AGENDA ----
+        // ---- AGENDA / LEMBRETES ----
         function openLembreteModal() {
             document.getElementById('lembreteEditIndex').value = "-1";
+            document.getElementById('lembreteModalTitle').innerHTML = '<i class="fa-solid fa-note-sticky text-indigo-400"></i> Novo Compromisso';
             document.getElementById('lembreteForm').reset();
             document.getElementById('lembreteRepeticao').value = 'nenhuma';
             document.getElementById('txtLembreteRepeticaoSelecionada').textContent = 'Não se repete';
@@ -2745,14 +3323,15 @@
         function editLembrete(idx) {
             const item = lembretes[idx]; if (!item) return;
             document.getElementById('lembreteEditIndex').value = idx;
+            document.getElementById('lembreteModalTitle').innerHTML = '<i class="fa-solid fa-pen text-indigo-400"></i> Editar Compromisso';
             document.getElementById('lembreteTexto').value = item.texto;
             document.getElementById('lembreteEndereco').value = item.endereco || '';
-            const [a,m,d] = item.data.split('-').map(Number), [hr,mn] = (item.hora||'00:00').split(':').map(Number);
-            inicializarCamposDataHoraPadrao('lembreteData','txtLembreteDataSelecionada','lembreteHora','txtLembreteHoraSelecionada', new Date(a,m-1,d,hr,mn));
-            const repVal = item.repeticao || 'nenhuma';
-            document.getElementById('lembreteRepeticao').value = repVal;
-            const repObj = OPCOES_REPETICAO.find(o => o.value === repVal) || OPCOES_REPETICAO[0];
+            const rep = item.repeticao || 'nenhuma';
+            document.getElementById('lembreteRepeticao').value = rep;
+            const repObj = OPCOES_REPETICAO.find(o => o.value === rep) || OPCOES_REPETICAO[0];
             document.getElementById('txtLembreteRepeticaoSelecionada').textContent = repObj.label;
+            const [a,m,d] = item.data.split('-').map(Number), [hr,mn] = item.hora.split(':').map(Number);
+            inicializarCamposDataHoraPadrao('lembreteData','txtLembreteDataSelecionada','lembreteHora','txtLembreteHoraSelecionada', new Date(a,m-1,d,hr,mn));
             const md = document.getElementById('lembreteModal'), c = document.getElementById('lembreteModalContent');
             md.classList.remove('hidden'); setTimeout(() => { md.classList.remove('opacity-0'); c.classList.remove('scale-95'); c.classList.add('scale-100'); }, 10);
         }
@@ -2760,49 +3339,32 @@
             const m = document.getElementById('lembreteModal'), c = document.getElementById('lembreteModalContent');
             m.classList.add('opacity-0'); c.classList.remove('scale-100'); c.classList.add('scale-95'); setTimeout(() => m.classList.add('hidden'), 300);
         }
-        function renderLembretes() {
-            lembretes.sort((a,b) => new Date(`${a.data}T${a.hora}`) - new Date(`${b.data}T${b.hora}`));
-            const g = document.getElementById('lembretesGrid'); g.innerHTML = '';
-            document.getElementById('emptyLembretes').classList.toggle('hidden', lembretes.length > 0);
-            lembretes.forEach((item, i) => {
-                const [a,m,d] = item.data.split('-');
-                const reps = { diaria:'Todo dia', dias_uteis:'Dias úteis', semanal:'Semanal', quinzenal:'Quinzenal', mensal:'Mensal', anual:'Anual' };
-                const badge = reps[item.repeticao] ? `<span class="text-xs bg-indigo-500/10 text-indigo-400 px-2 py-0.5 rounded-md">${reps[item.repeticao]}</span>` : '';
-                const div = document.createElement('div');
-                div.className = "bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-col justify-between shadow-lg";
-                div.innerHTML = `<div><div class="flex items-center justify-between mb-2"><span class="text-xs text-slate-400 font-medium"><i class="fa-regular fa-calendar text-indigo-400"></i> ${d}/${m}/${a} &nbsp;<i class="fa-regular fa-clock text-cyan-400"></i> ${item.hora}</span>${badge}</div><p class="text-slate-100 text-sm font-medium mt-1 whitespace-pre-wrap">${item.texto}</p>${item.endereco?`<p class="text-xs text-slate-400 mt-1"><i class="fa-solid fa-location-dot text-indigo-400"></i> ${item.endereco}</p>`:''}<div class="mb-3"></div></div><div class="flex justify-between pt-2 border-t border-slate-800"><button onclick="editLembrete(${i})" class="bg-indigo-600/10 text-indigo-400 border border-indigo-500/30 rounded-xl px-3 py-1.5 text-xs cursor-pointer"><i class="fa-solid fa-pen"></i> Editar</button><button onclick="concluirLembrete(${i})" class="bg-emerald-600/10 text-emerald-400 border border-emerald-500/30 rounded-xl px-3 py-1.5 text-xs cursor-pointer"><i class="fa-solid fa-check"></i> Concluir / Apagar</button></div>`;
-                g.appendChild(div);
-            });
-        }
         document.getElementById('lembreteForm').addEventListener('submit', (e) => {
             e.preventDefault();
-            const obj = {
-                texto: document.getElementById('lembreteTexto').value.trim().toUpperCase(),
-                endereco: document.getElementById('lembreteEndereco').value.trim().toUpperCase(),
-                data: document.getElementById('lembreteData').value,
-                hora: document.getElementById('lembreteHora').value,
-                repeticao: document.getElementById('lembreteRepeticao').value
-            };
+            const texto = document.getElementById('lembreteTexto').value.trim().toUpperCase();
+            const endereco = document.getElementById('lembreteEndereco').value.trim().toUpperCase();
+            const data = document.getElementById('lembreteData').value, hora = document.getElementById('lembreteHora').value;
+            const repeticao = document.getElementById('lembreteRepeticao').value;
             const idx = parseInt(document.getElementById('lembreteEditIndex').value);
+            const obj = { texto, endereco, data, hora, repeticao };
             if (idx > -1) lembretes[idx] = obj; else lembretes.push(obj);
             syncDataToFirebase(); renderLembretes(); closeLembreteModal();
         });
-        window.concluirLembrete = function(idx) {
-            const item = lembretes[idx]; if (!item) return;
-            if (item.repeticao && item.repeticao !== 'nenhuma') {
-                let d = new Date(item.data + 'T00:00:00');
-                if (item.repeticao === 'diaria') d.setDate(d.getDate() + 1);
-                else if (item.repeticao === 'dias_uteis') { do { d.setDate(d.getDate() + 1); } while (d.getDay()===0 || d.getDay()===6); }
-                else if (item.repeticao === 'semanal') d.setDate(d.getDate() + 7);
-                else if (item.repeticao === 'quinzenal') d.setDate(d.getDate() + 15);
-                else if (item.repeticao === 'mensal') d.setMonth(d.getMonth() + 1);
-                else if (item.repeticao === 'anual') d.setFullYear(d.getFullYear() + 1);
-                item.data = d.toLocaleDateString('en-CA');
-            } else lembretes.splice(idx, 1);
-            syncDataToFirebase(); renderLembretes();
-        };
+        window.removeLembrete = function(idx) { lembretes.splice(idx, 1); syncDataToFirebase(); renderLembretes(); };
+        function renderLembretes() {
+            const g = document.getElementById('lembretesGrid'); g.innerHTML = '';
+            document.getElementById('emptyLembretes').classList.toggle('hidden', lembretes.length > 0);
+            const labels = { diaria:'Todo dia', dias_uteis:'Dias úteis', semanal:'Toda semana', quinzenal:'A cada 15 dias', mensal:'Mensal', anual:'Anual' };
+            lembretes.forEach((l, i) => {
+                const [a,m,d] = l.data.split('-');
+                const card = document.createElement('div');
+                card.className = "bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-col justify-between gap-3";
+                card.innerHTML = `<div><div class="flex justify-between items-start gap-2"><h3 class="font-bold text-slate-100 text-sm">${l.texto}</h3><div class="flex gap-1"><button onclick="editLembrete(${i})" class="w-7 h-7 rounded-lg bg-slate-950 border border-slate-800 text-slate-400 hover:text-indigo-400 cursor-pointer"><i class="fa-solid fa-pen text-[10px]"></i></button><button onclick="removeLembrete(${i})" class="w-7 h-7 rounded-lg bg-slate-950 border border-slate-800 text-slate-400 hover:text-rose-400 cursor-pointer"><i class="fa-solid fa-trash-can text-[10px]"></i></button></div></div>${l.endereco?`<p class="text-xs text-slate-400 mt-1"><i class="fa-solid fa-location-dot text-indigo-400 mr-1"></i>${l.endereco}</p>`:''}</div><div class="flex justify-between items-center text-xs pt-2 border-t border-slate-800/70"><span class="text-indigo-300 font-semibold">${d}/${m}/${a} • ${l.hora}</span>${l.repeticao&&l.repeticao!=='nenhuma'?`<span class="bg-indigo-500/15 text-indigo-300 px-2 py-0.5 rounded-full text-[10px]">${labels[l.repeticao]||l.repeticao}</span>`:''}</div>`;
+                g.appendChild(card);
+            });
+        }
 
-        // ---- CONFIGURAÇÕES & BACKUP ----
+        // ---- CONFIGURAÇÕES E BACKUP ----
         function openSettingsModal() {
             const m = document.getElementById('settingsModal'), c = document.getElementById('settingsContent');
             m.classList.remove('hidden'); setTimeout(() => { m.classList.remove('opacity-0'); c.classList.remove('scale-95'); c.classList.add('scale-100'); }, 10);
@@ -2813,8 +3375,7 @@
         }
         function openExportModal() {
             closeSettingsModal();
-            const d = new Date();
-            document.getElementById('inputNomeBackup').value = `hub_ferramentas_backup_${d.toLocaleDateString('en-CA')}.json`;
+            document.getElementById('inputNomeBackup').value = `backup_hub_${new Date().toLocaleDateString('en-CA')}.json`;
             const m = document.getElementById('exportModal'), c = document.getElementById('exportContent');
             m.classList.remove('hidden'); setTimeout(() => { m.classList.remove('opacity-0'); c.classList.remove('scale-95'); c.classList.add('scale-100'); }, 10);
         }
@@ -2823,52 +3384,43 @@
             m.classList.add('opacity-0'); c.classList.remove('scale-100'); c.classList.add('scale-95'); setTimeout(() => m.classList.add('hidden'), 300);
         }
         function confirmarEfetuarDownload() {
-            let nome = document.getElementById('inputNomeBackup').value.trim() || 'hub_ferramentas_backup.json';
-            if (!nome.endsWith('.json')) nome += '.json';
-            const blob = new Blob([JSON.stringify({ meiLinks: links, remedios, lembretes, entregas: registrosEntregas, valorEntrega: valorUnitarioEntrega, compras, megaSenaHistory }, null, 2)], { type: 'application/json' });
+            const nome = (document.getElementById('inputNomeBackup').value || 'backup_hub.json').replace(/\.json$/i,'') + '.json';
+            const blob = new Blob([JSON.stringify({
+                meiLinks: links, remedios, lembretes, entregas: registrosEntregas,
+                valorEntrega: valorUnitarioEntrega, compras, dispensa, dispensaCatalogo, dispensaLogs, megaSenaHistory
+            }, null, 2)], { type: 'application/json' });
             const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome; a.click();
             closeExportModal();
-            showModernAlert("Backup Salvo", "O arquivo JSON foi baixado com sucesso!");
         }
         function importBackup(event) {
             const file = event.target.files[0]; if (!file) return;
-            const reader = new FileReader();
-            reader.onload = function(e) {
+            const r = new FileReader();
+            r.onload = (e) => {
                 try {
                     const d = JSON.parse(e.target.result);
-                    if (Array.isArray(d.meiLinks)) links = d.meiLinks;
-                    if (Array.isArray(d.remedios)) remedios = d.remedios;
-                    if (Array.isArray(d.lembretes)) lembretes = d.lembretes;
-                    if (Array.isArray(d.entregas)) registrosEntregas = d.entregas;
-                    if (Array.isArray(d.compras)) compras = d.compras;
-                    if (Array.isArray(d.megaSenaHistory)) megaSenaHistory = d.megaSenaHistory;
-                    if (typeof d.valorEntrega === 'number') valorUnitarioEntrega = d.valorEntrega;
+                    links = d.meiLinks || []; remedios = d.remedios || []; lembretes = d.lembretes || [];
+                    registrosEntregas = d.entregas || []; compras = d.compras || [];
+                    dispensa = d.dispensa || []; dispensaCatalogo = d.dispensaCatalogo || {}; dispensaLogs = d.dispensaLogs || [];
+                    megaSenaHistory = d.megaSenaHistory || [];
+                    valorUnitarioEntrega = typeof d.valorEntrega === 'number' ? d.valorEntrega : 2.4;
                     syncDataToFirebase();
-                    renderLinks(); renderRemedios(); renderLembretes(); renderEntregas(); renderCompras(); renderMegaHistory();
-                    closeSettingsModal();
-                    showModernAlert("Restauração Concluída", "O backup foi importado e salvo no Firebase!");
-                } catch (err) {
-                    closeSettingsModal();
-                    showModernAlert("Erro", "Não foi possível ler o arquivo selecionado.", "erro");
-                }
+                    renderLinks(); renderRemedios(); renderLembretes(); renderEntregas(); renderCompras(); renderDispensa(); renderMegaHistory();
+                    closeSettingsModal(); showModernAlert("Backup Restaurado", "Todos os dados foram carregados.");
+                } catch { showModernAlert("Erro", "Arquivo de backup inválido.", "erro"); }
             };
-            reader.readAsText(file); event.target.value = '';
+            r.readAsText(file);
         }
 
-        // ================= CAIXA ALTA AUTOMÁTICA EM TODOS OS CAMPOS DE TEXTO =================
-        document.addEventListener('input', (e) => {
-            const el = e.target;
-            if (el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && el.type === 'text'))) {
-                if (el.id === 'inputNovoValorUnitario' || el.id === 'inputNomeBackup' || el.id === 'editProfilePass' || el.getAttribute('inputmode') === 'numeric') return;
-                const start = el.selectionStart;
-                const end = el.selectionEnd;
-                const upper = el.value.toUpperCase();
-                if (el.value !== upper) {
-                    el.value = upper;
-                    if (start !== null && end !== null) {
-                        el.setSelectionRange(start, end);
-                    }
-                }
+        // Fechar pop-ups modernos ao clicar fora
+        ['selectPopupModal', 'dispensaItemModal', 'dispensaWithdrawModal'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) {
+                el.addEventListener('click', (e) => {
+                    if (e.target !== el) return;
+                    if (id === 'selectPopupModal') closeSelectPopup();
+                    if (id === 'dispensaItemModal') closeDispensaItemModal();
+                    if (id === 'dispensaWithdrawModal') closeDispensaWithdrawModal();
+                });
             }
         });
     </script>
